@@ -2,7 +2,7 @@
 
 *(formerly PortableFileAssociator)*
 
-**Version 3.0.0.7**
+**Version 3.0.0.8**
 
 **Owner / Trademark:** ShihabUddinX · Original work by Erik Pilsits
 
@@ -35,7 +35,7 @@ Take your file associations with you. Open local files with your portable applic
 | **Create System Restore Point** | Creates a Windows restore point (see [System Restore](#system-restore)). |
 | **Profile** | Profile selection and profile buttons (see [Profile](#profile)). |
 | **Settings** (gear icon, bottom right) | Theme, start and exit options, update check, splash screen (see [Settings](#settings)). |
-| **Version** | The version number (e.g. `v3.0.0.7`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
+| **Version** | The version number (e.g. `v3.0.0.8`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
 | **Owner** | ShihabUddinX (owner and trademark). Also written in the file properties of `FileAssociatorPortable.exe` (Company, Legal copyright, Legal trademarks). Original work by Erik Pilsits. |
 
 ---
@@ -239,12 +239,24 @@ admin=1
 
 ## File Types
 
-| Field | Description |
+The **File Types** button opens a list of the file types (extensions) of the associations. The columns are *File Type* (with its icon), *Association*, *Default FAP Association*, *Icon* and *Options* (Hide ext, Host, New menu); a Global Icon or Global Default of an association is shown as such. Select a file type and use **Edit**.
+
+**List window**
+
+| Control | Description |
 |---|---|
 | **Association** | Filter the list of file types by association name. Choose *All* to show every extension. |
-| **Global Icon** | One icon for **all** file types of the **selected** association (icon file, index and `...` button next to the box). Only available when a single association is selected, not for *All associations*. While it is on, no separate icon can be chosen for these file types (*Iconfile*, *Index* and the icon button are locked and the preview shows the global icon); switch it off and they are available again. Saved with **Save File Type** and used instead of the own icon when the associations are added. If a file type is in two associations, the Global Icon of an association that has it switched on is used. Stored in the association INI as `globalicon=<path,index>` and `globaliconon=1`. |
-| **Global Default FAP Association** | The **selected** association becomes the Default FAP Association (double-click action) of **all** its file types. Only available when a single association is selected (not for *All associations*) and not for an association that is in a group (an entry in a group has no default action). While it is on, no separate Default FAP Association can be chosen for these file types (the list of the file type is locked and shows the association); switch it off and they are available again. Saved with **Save File Type** and used instead of the own setting when the associations are added. If a file type is in two associations, the association that has it switched on is used. Stored in the association INI as `globaldefault=1`. |
-| **File Type** | The selected file type. |
+| **Global Icon** | One icon for **all** file types of the **selected** association (icon file, index and `...` button next to the box). Only available when a single association is selected, not for *All associations*. While it is on, no separate icon can be chosen for these file types (*Iconfile*, *Index* and the icon button are locked and the preview shows the global icon); switch it off and they are available again. Saved with **Done** and used instead of the own icon when the associations are added. If a file type is in two associations, the Global Icon of an association that has it switched on is used. Stored in the association INI as `globalicon=<path,index>` and `globaliconon=1`. |
+| **Global Default FAP Association** | The **selected** association becomes the Default FAP Association (double-click action) of **all** its file types. Only available when a single association is selected (not for *All associations*) and not for an association that is in a group (an entry in a group has no default action). While it is on, no separate Default FAP Association can be chosen for these file types (the Default FAP Association of the file type is locked and shows the association); switch it off and they are available again. Saved with **Done** and used instead of the own setting when the associations are added. If a file type is in two associations, the association that has it switched on is used. Stored in the association INI as `globaldefault=1`. |
+| **Edit** | Opens the **Edit File Type** window for the selected file type. A double-click on a file type does the same. |
+| **Done** | Saves the Global Icon / Global Default FAP Association of the selected association, closes the window and prompts to apply changes if any were made while the associations are active. |
+| **Close button (X)** | Works like **Cancel**: the window is closed without saving the Global settings, without applying anything and without asking. |
+
+**Edit File Type window** (the settings of one file type)
+
+| Field | Description |
+|---|---|
+| **File Type** | The file type (extension) that is edited. |
 | **Default FAP Association** | Default FAP association for the selected extension (double-click action). |
 | **Hide extension** | Prevent the selected extension from being displayed in Explorer. |
 | **Copy Host Associations** | Copy the associations already present on the host computer for the selected extension. |
@@ -254,9 +266,8 @@ admin=1
 | **Show in New menu in context menu** | Adds the file type to Explorer's right-click → New submenu. |
 | **New menu name** | Name shown under right-click → New. Default: `FAP_<extension> File`. |
 | **Use template file** | New items are created from a template instead of an empty file (see below). |
-| **Save File Type** | Save file type changes. Must be done after each change. |
-| **Done** | Close the dialog. Prompts to apply changes if any were made while the associations are active. |
-| **Close button (X)** | Works like **Cancel**: the window is closed without applying anything and without asking. |
+| **Save** | Save the changes of the file type and return to the list. |
+| **Cancel** | Close the Edit window without saving. The close button (X) of that window does the same. |
 
 > **Note:** The index in the dialog will not exactly match the index used by Windows, however the correct Windows index is saved and written to the registry.
 

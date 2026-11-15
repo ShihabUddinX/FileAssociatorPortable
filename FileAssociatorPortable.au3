@@ -8,8 +8,8 @@
 #AutoIt3Wrapper_Res_Description=FileAssociatorPortable
 #AutoIt3Wrapper_Res_ProductName=FileAssociatorPortable
 #AutoIt3Wrapper_Res_CompanyName=ShihabUddinX
-#AutoIt3Wrapper_Res_Fileversion=3.0.0.7
-#AutoIt3Wrapper_Res_ProductVersion=3.0.0.7
+#AutoIt3Wrapper_Res_Fileversion=3.0.0.8
+#AutoIt3Wrapper_Res_ProductVersion=3.0.0.8
 #AutoIt3Wrapper_Res_LegalCopyright=Copyright (c) ShihabUddinX. Original work by Erik Pilsits
 #AutoIt3Wrapper_Res_LegalTrademarks=ShihabUddinX
 #AutoIt3Wrapper_Res_Field=Owner|ShihabUddinX
@@ -23,8 +23,8 @@
 #Obfuscator_Parameters=/sf=1 /sv=1 /om /cs=0 /cn=0
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 ; File properties (Details tab of the exe).  The #pragma lines work with Aut2Exe too, the AutoIt3Wrapper lines above only with SciTE4AutoIt.
-#pragma compile(FileVersion, 3.0.0.7)
-#pragma compile(ProductVersion, 3.0.0.7)
+#pragma compile(FileVersion, 3.0.0.8)
+#pragma compile(ProductVersion, 3.0.0.8)
 #pragma compile(FileDescription, FileAssociatorPortable)
 #pragma compile(ProductName, FileAssociatorPortable)
 #pragma compile(InternalName, FileAssociatorPortable)
@@ -62,7 +62,7 @@ Opt("TrayOnEventMode", 1) ; enable tray events
 Opt("MustDeclareVars", 1) ; must declare variables before use
 Opt("WinTitleMatchMode", 3) ; exact title match
 
-Global Const $version = "3.0.0.7"
+Global Const $version = "3.0.0.8"
 ; update checker (see "Update checker" region)
 Global Const $UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ShihabUddinX/FileAssociatorPortable/main/.github/version.pfa"
 Global Const $UPDATE_RELEASE_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/"
@@ -147,6 +147,7 @@ Global $gmGUI, $hGroupLV, $gmAdd, $gmDel, $gmEdit, $gmClose, $geGUI, $geName, $g
 Global $eGroup, $eGroupBtn, $aGrpBtn
 Global $aGUI, $eGUI, $hAssocLV, $aAddBtn, $aDelBtn, $aEditBtn, $aCloseBtn, $aHelpBtn, $sEditName = "", $hReadmeBack, $iSec, $iMode, $iTitle, $iCommand, $dChk, $disChk, $singleChk, $chkFiles, $chkFolders, $chkDrives, $chkRecycle, $chkBackground, $iDriveCmd, $bBtnDrive, $iFolderCmd, $bBtnFolder, $runAdminChk, $cBtn, $sBtn, $hBtn, $bBtn
 Global $iAssocIcon, $iAssocIconBrowse, $iAssocIconIndex, $iAssocIconPreview
+Global $teGUI, $hTypeLV, $hTypeHdr = 0, $typeEditBtn, $tecancel, $sTypeEdit = "" ; File Types: list window + editor window
 Global $tGUI, $icondisplay, $ftypelist, $ftypeAssocFilter, $defassoclist, $hideext, $copyhost, $hostoverride, $ftypeicon, $iconbrowse, $iconindex, $indexupdown, $savetypes, $donetypes
 Global $showNewMenu, $newMenuName, $useTemplate, $templateFile
 Global $sGUI, $hsLV, $sAdd, $sRemove, $sClear, $sSave, $sDone, $sDummy, $pWndProc = 0, $oldWndProc = 0, $sChanges
@@ -920,7 +921,8 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetOnEvent($geCancel, "_GroupCancel")
 #EndRegion ===== group GUI
 #Region	===== types GUI
-	$tGUI = GUICreate("Configure File Types", 465, 400, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	; ---- list window: the file types (of one association or of all) with Edit / Done
+	$tGUI = GUICreate("Configure File Types", 560, 470, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_tGUICancel") ; close button (X) = Cancel (Done applies / asks, X does not)
 
 	GUICtrlCreateLabel("Association:", 10, 13)
@@ -935,49 +937,65 @@ Func _InitAllGUIs($guimode = "")
 	$globalBrowse = GUICtrlCreateButton("...", 394, 41, 24, 20)
 	$globalDefChk = GUICtrlCreateCheckbox("Global Default FAP Association", 10, 66, 300, 20)
 	GUICtrlSetTip(-1, "Use the SELECTED association as the Default FAP Association (double-click action) of ALL its file types." & @CRLF & "Only available when an association is selected (not for All associations), and not for an association in a group." & @CRLF & "While it is on, no separate Default FAP Association can be chosen for these file types.")
-	GUICtrlCreateLabel("File Type:", 10, 106)
-	$ftypelist = GUICtrlCreateCombo("", 62, 101, 78, 25, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
-	GUICtrlCreateLabel("Default FAP Association:", 10, 151)
-	$defassoclist = GUICtrlCreateCombo("", 10, 171, 200, 25, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
+	$hTypeLV = _GUICtrlListView_Create($tGUI, "File Type|Association|Default FAP Association|Icon|Options", 10, 98, 540, 322, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
+	_GUICtrlListView_SetExtendedListViewStyle($hTypeLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
+	_GUICtrlListView_SetColumnWidth($hTypeLV, 0, 85)
+	_GUICtrlListView_SetColumnWidth($hTypeLV, 1, 115)
+	_GUICtrlListView_SetColumnWidth($hTypeLV, 2, 130)
+	_GUICtrlListView_SetColumnWidth($hTypeLV, 3, 110)
+	_GUICtrlListView_SetColumnWidth($hTypeLV, 4, 80)
+	$typeEditBtn = GUICtrlCreateButton("Edit", 10, 432, 90, 28)
+	GUICtrlSetTip(-1, "Edit the selected file type (or double-click it).")
+	$donetypes = GUICtrlCreateButton("Done", 460, 432, 90, 28)
+
+	; ---- editor window: the settings of one file type
+	$teGUI = GUICreate("Edit File Type", 465, 332, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $tGUI)
+	GUISetOnEvent($GUI_EVENT_CLOSE, "_TypeCancel") ; close button (X) = Cancel
+	GUICtrlCreateLabel("File Type:", 10, 16)
+	$ftypelist = GUICtrlCreateInput("", 70, 12, 80, 22, $ES_READONLY)
+	GUICtrlCreateLabel("Default FAP Association:", 10, 61)
+	$defassoclist = GUICtrlCreateCombo("", 10, 81, 200, 25, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
 	GUICtrlSetTip(-1, "Default FAP association for the selected extension (dbl-click action).")
-	$hideext = GUICtrlCreateCheckbox("Hide extension", 160, 98)
+	$hideext = GUICtrlCreateCheckbox("Hide extension", 160, 8)
 	GUICtrlSetTip(-1, "Prevent this extension from displaying in Explorer.")
-	$copyhost = GUICtrlCreateCheckbox("Copy Host Associations", 160, 118)
+	$copyhost = GUICtrlCreateCheckbox("Copy Host Associations", 160, 28)
 	GUICtrlSetTip(-1, "Copy any associations present on the Host computer for this extension.")
-	$hostoverride = GUICtrlCreateCheckbox("Host Precedence", 180, 138)
+	$hostoverride = GUICtrlCreateCheckbox("Host Precedence", 180, 48)
 	GUICtrlSetTip(-1, "If host default association exists, it will take precedence over the FAP default.")
-	GUICtrlCreateLabel("", 312, 96, 52, 52, $SS_BLACKFRAME) ; icon frame
-	$icondisplay = GUICtrlCreateIcon("", "", 314, 98, 48, 48)
-	GUICtrlCreateLabel("Index:", 379, 105)
-	$iconindex = GUICtrlCreateInput("0", 379, 125, 55, 23)
+	GUICtrlCreateLabel("", 312, 6, 52, 52, $SS_BLACKFRAME) ; icon frame
+	$icondisplay = GUICtrlCreateIcon("", "", 314, 8, 48, 48)
+	GUICtrlCreateLabel("Index:", 379, 15)
+	$iconindex = GUICtrlCreateInput("0", 379, 35, 55, 23)
 	$indexupdown = GUICtrlCreateUpdown($iconindex, BitOR($UDS_ALIGNRIGHT, $UDS_NOTHOUSANDS))
 	GUICtrlSetTip(-1, "Icon index in a multi-icon file (exe or dll).")
 	GUICtrlSetLimit(-1, 0, -10000)
-	GUICtrlCreateLabel("Iconfile (exe, dll, or ico):", 10, 204)
-	$ftypeicon = GUICtrlCreateInput("", 10, 224, 400, 20)
+	GUICtrlCreateLabel("Iconfile (exe, dll, or ico):", 10, 114)
+	$ftypeicon = GUICtrlCreateInput("", 10, 134, 400, 20)
 	GUICtrlSetTip(-1, "Icon to display when a Host computer association is not the default action.")
-	$iconbrowse = GUICtrlCreateButton("...", 415, 228, 20, 16)
-	$showNewMenu = GUICtrlCreateCheckbox("Show in New menu in context menu", 10, 254, 245, 20)
+	$iconbrowse = GUICtrlCreateButton("...", 415, 138, 20, 16)
+	$showNewMenu = GUICtrlCreateCheckbox("Show in New menu in context menu", 10, 164, 245, 20)
 	GUICtrlSetTip(-1, "Add this file type to Explorer right-click > New submenu.")
-	GUICtrlCreateLabel("New menu name:", 10, 281)
-	$newMenuName = GUICtrlCreateInput("", 105, 277, 345, 22)
+	GUICtrlCreateLabel("New menu name:", 10, 191)
+	$newMenuName = GUICtrlCreateInput("", 105, 187, 345, 22)
 	GUICtrlSetTip(-1, "Display name shown under right-click > New. Default: FAP_<extension> File.")
-	$useTemplate = GUICtrlCreateCheckbox("Use template file", 10, 311, 150, 20)
+	$useTemplate = GUICtrlCreateCheckbox("Use template file", 10, 221, 150, 20)
 	GUICtrlSetTip(-1, "Use Data\newitems\{UPPERCASE_EXTENSION}.{extension}. No custom template selection.")
-	$templateFile = GUICtrlCreateInput("", 10, 336, 440, 22, $ES_READONLY)
+	$templateFile = GUICtrlCreateInput("", 10, 246, 440, 22, $ES_READONLY)
 	GUICtrlSetTip(-1, "FAP automatically looks for this exact filename inside Data\newitems.")
-	$savetypes = GUICtrlCreateButton("Save File Type", 117, 365, 105, 25)
-	$donetypes = GUICtrlCreateButton("Done", 243, 365, 75, 25)
+	$savetypes = GUICtrlCreateButton("Save", 262, 290, 90, 28)
+	$tecancel = GUICtrlCreateButton("Cancel", 358, 290, 90, 28)
+
 	; control events
 	GUICtrlSetOnEvent($ftypeAssocFilter, "_FtypeAssocFilterChange")
 	GUICtrlSetOnEvent($globalChk, "_GlobalIconUpdate")
 	GUICtrlSetOnEvent($globalDefChk, "_GlobalDefaultUpdate")
 	GUICtrlSetOnEvent($globalBrowse, "_GlobalBrowseIcon")
-	GUICtrlSetOnEvent($ftypelist, "_FtypeChange")
+	GUICtrlSetOnEvent($typeEditBtn, "_TypeEdit")
+	GUICtrlSetOnEvent($donetypes, "_tGUIClose")
 	GUICtrlSetOnEvent($copyhost, "_CopyHostToggle")
 	GUICtrlSetOnEvent($iconbrowse, "_BrowseIcon")
 	GUICtrlSetOnEvent($savetypes, "_SaveTypes")
-	GUICtrlSetOnEvent($donetypes, "_tGUIClose")
+	GUICtrlSetOnEvent($tecancel, "_TypeCancel")
 	GUICtrlSetOnEvent($showNewMenu, "_ShowNewToggle")
 	GUICtrlSetOnEvent($useTemplate, "_TemplateToggle")
 	GUICtrlSetOnEvent($indexupdown, "_GetIcon")
@@ -1830,18 +1848,6 @@ Func _InitTypesINI()
 EndFunc
 
 Func _TypesEditGUI()
-	; Reset editor controls before populating the association/file-type selectors.
-	GUICtrlSetData($defassoclist, "")
-	GUICtrlSetState($hideext, $GUI_UNCHECKED)
-	GUICtrlSetState($copyhost, $GUI_UNCHECKED)
-	GUICtrlSetState($hostoverride, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
-	GUICtrlSetData($ftypeicon, "")
-	GUICtrlSetData($iconindex, "")
-	GUICtrlSetState($showNewMenu, $GUI_UNCHECKED)
-	GUICtrlSetData($newMenuName, "")
-	GUICtrlSetState($useTemplate, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
-	GUICtrlSetData($templateFile, "")
-	GUICtrlSetState($templateFile, $GUI_DISABLE)
 	_PopulateFtypeAssociationFilter()
 	_GlobalIconUpdate()
 	_GlobalDefaultUpdate()
@@ -1929,25 +1935,214 @@ Func _PopulateFtypeListForAssociation($sAssocName)
 		Next
 	EndIf
 	If $aFtypes[0] > 1 Then _ArraySort($aFtypes, 0, 1)
-	GUICtrlSetData($ftypelist, "|" & _ArrayToString($aFtypes, "|", 1))
-	; Clear stale editor values until an extension from this group is selected.
+	GUICtrlSetData($ftypelist, "") ; no file type is being edited
+	_RefreshTypeLV($aFtypes)
+EndFunc
+
+Func _TypeSelected()
+	Local $aSel = _GUICtrlListView_GetSelectedIndices($hTypeLV, True)
+	If Not IsArray($aSel) Then Return ""
+	If $aSel[0] < 1 Then Return ""
+	Return _GUICtrlListView_GetItemText($hTypeLV, $aSel[1], 0)
+EndFunc
+
+Func _RefreshTypeLV(ByRef $aFtypes)
+	; The file types in the list: icon, association(s), Default FAP Association, icon file, options.  A Global Icon /
+	; Global Default of an association is shown as such.
+	; Speed: every association section and every file type section of the INI files is read ONCE (an INI read is a file
+	; access), the results are kept in dictionaries; an icon that several file types use is extracted ONCE.
+	Local $oNames = ObjCreate("Scripting.Dictionary"), $oGIconOwner = ObjCreate("Scripting.Dictionary"), $oGIconRaw = ObjCreate("Scripting.Dictionary")
+	Local $oGDef = ObjCreate("Scripting.Dictionary"), $oIcons = ObjCreate("Scripting.Dictionary")
+	Local $aSec = _ReadINISections(), $aGroups = _GroupNames(), $aKV, $aM, $k, $m, $g, $sExt, $sKey
+	Local $sMode, $bOff, $sGrp, $sGI, $bGIon, $bGDef, $bGrouped
+	Local $idx, $hIL, $hOld, $iImg, $sDef, $sOwnIcon, $sTxt, $sRaw, $bHide, $bHost, $bNew, $iSel = -1, $sSel = _TypeSelected()
+
+	; 1. associations (one read each)
+	For $k = 1 To $aSec[0]
+		$aKV = IniReadSection($associni, $aSec[$k])
+		If @error Then ContinueLoop
+		$sMode = ""
+		$bOff = False
+		$sGrp = ""
+		$sGI = ""
+		$bGIon = False
+		$bGDef = False
+		For $m = 1 To $aKV[0][0]
+			Switch StringLower($aKV[$m][0])
+				Case "mode"
+					$sMode = $aKV[$m][1]
+				Case "disabled"
+					$bOff = (Number($aKV[$m][1]) = $GUI_CHECKED)
+				Case "group"
+					$sGrp = $aKV[$m][1]
+				Case "globalicon"
+					$sGI = $aKV[$m][1]
+				Case "globaliconon"
+					$bGIon = (Number($aKV[$m][1]) = 1)
+				Case "globaldefault"
+					$bGDef = (Number($aKV[$m][1]) = 1)
+			EndSwitch
+		Next
+		$bGrouped = False ; an entry in a group has no default (double-click) action
+		If $sGrp <> "" Then
+			For $g = 1 To $aGroups[0]
+				If $aGroups[$g] = $sGrp Then $bGrouped = True
+			Next
+		EndIf
+		$aM = _SplitAssociationModes($sMode)
+		For $m = 1 To $aM[0]
+			$sKey = StringLower(StringStripWS($aM[$m], 3))
+			If $sKey = "" Then ContinueLoop
+			If $oNames.Exists($sKey) Then
+				$oNames.Item($sKey) = $oNames.Item($sKey) & ", " & $aSec[$k]
+			Else
+				$oNames.Add($sKey, $aSec[$k])
+			EndIf
+			If $bOff Then ContinueLoop
+			If $bGIon And $sGI <> "" And Not $oGIconOwner.Exists($sKey) Then
+				$oGIconOwner.Add($sKey, $aSec[$k])
+				$oGIconRaw.Add($sKey, $sGI)
+			EndIf
+			If $bGDef And Not $bGrouped And Not $oGDef.Exists($sKey) Then $oGDef.Add($sKey, $aSec[$k])
+		Next
+	Next
+
+	; 2. the rows
+	$hIL = _GUIImageList_Create(16, 16, 5, 1)
+	$hOld = _GUICtrlListView_SetImageList($hTypeLV, $hIL, 1)
+	If $hOld Then _GUIImageList_Destroy($hOld)
+	_GUICtrlListView_BeginUpdate($hTypeLV)
+	_GUICtrlListView_DeleteAllItems($hTypeLV)
+	For $k = 1 To $aFtypes[0]
+		$sExt = $aFtypes[$k]
+		$sKey = StringLower($sExt)
+		; the settings of the file type (one read)
+		$sDef = "(no default)"
+		$sOwnIcon = ""
+		$bHide = False
+		$bHost = False
+		$bNew = False
+		$aKV = IniReadSection($typesini, $sExt)
+		If Not @error Then
+			For $m = 1 To $aKV[0][0]
+				Switch StringLower($aKV[$m][0])
+					Case "default"
+						$sDef = $aKV[$m][1]
+					Case "icon"
+						$sOwnIcon = $aKV[$m][1]
+					Case "hide"
+						$bHide = (Number($aKV[$m][1]) = 1)
+					Case "copyhost"
+						$bHost = (Number($aKV[$m][1]) = 1)
+					Case "shownew"
+						$bNew = (Number($aKV[$m][1]) = 1)
+				EndSwitch
+			Next
+		EndIf
+		; icon: the Global Icon of an association, else the own icon
+		$sRaw = $sOwnIcon
+		If $oGIconOwner.Exists($sKey) Then $sRaw = $oGIconRaw.Item($sKey)
+		If $oIcons.Exists($sRaw) Then
+			$iImg = $oIcons.Item($sRaw)
+		Else
+			$iImg = _IconToImage($hIL, $sRaw)
+			$oIcons.Add($sRaw, $iImg)
+		EndIf
+		$idx = _GUICtrlListView_AddItem($hTypeLV, $sExt, $iImg)
+		If $oNames.Exists($sKey) Then _GUICtrlListView_AddSubItem($hTypeLV, $idx, $oNames.Item($sKey), 1)
+		If $oGDef.Exists($sKey) Then $sDef = $oGDef.Item($sKey) & " (global)"
+		_GUICtrlListView_AddSubItem($hTypeLV, $idx, $sDef, 2)
+		If $oGIconOwner.Exists($sKey) Then
+			$sTxt = "Global (" & $oGIconOwner.Item($sKey) & ")"
+		Else
+			$sTxt = StringRegExpReplace($sOwnIcon, "^.*[\\/]", "")
+		EndIf
+		_GUICtrlListView_AddSubItem($hTypeLV, $idx, $sTxt, 3)
+		$sTxt = ""
+		If $bHide Then $sTxt = _AssocJoin($sTxt, "Hide ext")
+		If $bHost Then $sTxt = _AssocJoin($sTxt, "Host")
+		If $bNew Then $sTxt = _AssocJoin($sTxt, "New menu")
+		_GUICtrlListView_AddSubItem($hTypeLV, $idx, $sTxt, 4)
+		If $sExt = $sSel Then $iSel = $idx
+	Next
+	If $iSel = -1 And $aFtypes[0] > 0 Then $iSel = 0
+	If $iSel >= 0 Then _GUICtrlListView_SetItemSelected($hTypeLV, $iSel, True, True)
+	_GUICtrlListView_EndUpdate($hTypeLV)
+EndFunc
+
+Func _TypeEdit()
+	Local $ext = _TypeSelected()
+	If $ext = "" Then
+		MsgBox(0 + 64, "Edit File Type", "Select a file type in the list first.", 0, $tGUI)
+		Return
+	EndIf
+	; clear the editor, then load the file type
 	GUICtrlSetData($defassoclist, "")
-	GUICtrlSetData($ftypeicon, "")
-	GUICtrlSetData($iconindex, "0")
 	GUICtrlSetState($hideext, $GUI_UNCHECKED)
 	GUICtrlSetState($copyhost, $GUI_UNCHECKED)
 	GUICtrlSetState($hostoverride, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
+	GUICtrlSetData($ftypeicon, "")
+	GUICtrlSetData($iconindex, "0")
 	GUICtrlSetState($showNewMenu, $GUI_UNCHECKED)
 	GUICtrlSetData($newMenuName, "")
 	GUICtrlSetState($useTemplate, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
 	GUICtrlSetData($templateFile, "")
 	GUICtrlSetState($templateFile, $GUI_DISABLE)
-	If $aFtypes[0] > 0 Then
-		GUICtrlSetData($ftypelist, "|" & _ArrayToString($aFtypes, "|", 1), $aFtypes[1])
-		_FtypeChange()
-	Else
-		GUICtrlSetData($ftypelist, "")
+	GUICtrlSetData($ftypelist, $ext)
+	$sTypeEdit = $ext
+	_FtypeChange()
+	WinSetTitle($teGUI, "", "Edit File Type - ." & $ext)
+	GUISetState(@SW_DISABLE, $tGUI)
+	GUISetState(@SW_SHOW, $teGUI)
+EndFunc
+
+Func _TypeDblClick()
+	AdlibUnRegister("_TypeDblClick")
+	If _TypeSelected() <> "" Then _TypeEdit()
+EndFunc
+
+Func _TypeEditorClose()
+	GUISetState(@SW_HIDE, $teGUI)
+	GUISetState(@SW_ENABLE, $tGUI)
+	WinActivate($tGUI)
+	_PopulateFtypeListForAssociation(GUICtrlRead($ftypeAssocFilter)) ; the list shows the saved settings
+EndFunc
+
+Func _TypeCancel()
+	GUISetState(@SW_HIDE, $teGUI)
+	GUISetState(@SW_ENABLE, $tGUI)
+	WinActivate($tGUI)
+EndFunc
+
+Func _GlobalSave()
+	; saves the Global Icon / Global Default FAP Association of the selected association (with Done).  False = not saved.
+	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $sGIcon = "", $fOn = _IsChk($globalChk), $fDef = _IsChk($globalDefChk)
+	Local $fOldOn = (Number(IniRead($associni, $sAssoc, "globaliconon", 0)) = 1), $sOldIcon = IniRead($associni, $sAssoc, "globalicon", "")
+	Local $fOldDef = (Number(IniRead($associni, $sAssoc, "globaldefault", 0)) = 1), $fChanged = False
+	If $sAssoc = "" Or $sAssoc = "(All associations)" Then Return True
+	If GUICtrlRead($globalIcon) <> "" Then
+		$sGIcon = _GetRelAssocIcon(GUICtrlRead($globalIcon), Number(GUICtrlRead($globalIdx)))
+		If @error Then $sGIcon = "" ; icon file does not exist
 	EndIf
+	If $fOn Then
+		If $sGIcon = "" Then
+			MsgBox(48, "File Types - Global Icon", "Choose an existing icon file for the Global Icon first (or switch it off).", 0, $tGUI)
+			Return False
+		EndIf
+		IniWrite($associni, $sAssoc, "globalicon", $sGIcon)
+		IniWrite($associni, $sAssoc, "globaliconon", "1")
+	Else
+		If $sGIcon <> "" Then IniWrite($associni, $sAssoc, "globalicon", $sGIcon) ; kept for the next time it is switched on
+		IniDelete($associni, $sAssoc, "globaliconon")
+	EndIf
+	If $fDef Then
+		IniWrite($associni, $sAssoc, "globaldefault", "1")
+	Else
+		IniDelete($associni, $sAssoc, "globaldefault")
+	EndIf
+	If $fOn <> $fOldOn Or $fDef <> $fOldDef Or ($fOn And $sGIcon <> $sOldIcon) Then $fChanged = True
+	If $fChanged And $state = 1 Then $iconchange = True ; only pending if associations currently active
+	Return True
 EndFunc
 
 Func _RefreshNow()
@@ -2081,9 +2276,10 @@ Func _MY_WM_NOTIFY($hWnd, $Msg, $wParam, $lParam)
 	Local $hFrom = DllStructGetData($tHdr, "hWndFrom"), $iCode = DllStructGetData($tHdr, "Code")
 	; double-click in the association list: open the editor outside of the message handler
 	If $hWnd = $aGUI And $hFrom = $hAssocLV And $iCode = -3 Then AdlibRegister("_AssocDblClick", 10) ; NM_DBLCLK
+	If $hWnd = $tGUI And $hFrom = $hTypeLV And $iCode = -3 Then AdlibRegister("_TypeDblClick", 10) ; NM_DBLCLK: file type list
 	; dark theme: paint the list view headers
 	If $fDark And $iCode = -12 Then ; NM_CUSTOMDRAW
-		If $hFrom = $hAssocHdr Or $hFrom = $hsHdr Or $hFrom = $hGroupHdr Then Return _ThemeHeaderDraw($hFrom, $lParam)
+		If $hFrom = $hAssocHdr Or $hFrom = $hsHdr Or $hFrom = $hGroupHdr Or $hFrom = $hTypeHdr Then Return _ThemeHeaderDraw($hFrom, $lParam)
 	EndIf
 	Return $GUI_RUNDEFMSG
 EndFunc
@@ -2092,13 +2288,13 @@ Func _MY_WM_COMMAND($hWnd, $Msg, $wParam, $lParam)
 	#forceref $Msg, $lParam
 	Local $message, $ctrlid
 
-	If $hWnd = $tGUI Or $hWnd = $eGUI Or $hWnd = $geGUI Then
+	If $hWnd = $tGUI Or $hWnd = $teGUI Or $hWnd = $eGUI Or $hWnd = $geGUI Then
 		$message = BitShift($wParam, 16) ; high word of $wParam = notification msg
 		$ctrlid = BitAnd($wParam, 0x0000FFFF) ; low word of $wParam = ctrlid
 		If $message = $EN_CHANGE Then
 			If $hWnd = $geGUI Then
 				If $ctrlid = $geIcon Or $ctrlid = $geIconIdx Then _GroupIconPreview()
-			ElseIf $hWnd = $tGUI Then
+			ElseIf $hWnd = $tGUI Or $hWnd = $teGUI Then
 				If $ctrlid = $ftypeicon Then
 					GUICtrlSetData($iconindex, "0")
 					_GetIcon()
@@ -2176,6 +2372,7 @@ Func _GlobalIconSource()
 		Return $aR
 	EndIf
 	If $bSel Then $sExclude = $sAssoc ; this association's Global Icon is switched off in the window
+	If GUICtrlRead($ftypelist) = "" Then Return 0 ; no file type is being edited (the list window): nothing to look up
 	$sOwner = _FtypeGlobalOwner(GUICtrlRead($ftypelist), $sExclude)
 	If $sOwner <> "" Then ; another association has a Global Icon for this extension
 		$aIcon = _ParseAssocIcon(IniRead($associni, $sOwner, "globalicon", ""))
@@ -2322,7 +2519,7 @@ Func _BrowseIcon()
 	$index = _AITIndexToWindowsIndex(Number(GUICtrlRead($iconindex)))
 
 	$newicon = DllCall("shell32.dll", "int", 62, _ ; 62 = ordinal for IconPickDlg()
-										"hwnd", $tGUI, _
+										"hwnd", $teGUI, _
 										"wstr", $file, _
 										"int", $FAP_MAX_PATH, _
 										"int*", $index _
@@ -2367,41 +2564,13 @@ Func _TemplateToggle()
 	_UpdateTemplateControls()
 EndFunc
 
-Func _SaveTypes()
+Func _SaveTypes() ; the Save button of the editor window
 	Local $index, $hide, $host, $hostover
 
 	Local $ext = GUICtrlRead($ftypelist)
 	If $ext = "" Then Return
 	; pending
 	If $state = 1 Then $iconchange = True ; only pending if associations currently active
-	; Global Icon of the selected association
-	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $sGIcon
-	If $sAssoc <> "" And $sAssoc <> "(All associations)" Then
-		$sGIcon = ""
-		If GUICtrlRead($globalIcon) <> "" Then
-			$sGIcon = _GetRelAssocIcon(GUICtrlRead($globalIcon), Number(GUICtrlRead($globalIdx)))
-			If @error Then $sGIcon = "" ; icon file does not exist
-		EndIf
-		If _IsChk($globalChk) Then
-			If $sGIcon = "" Then
-				MsgBox(48, "File Types - Global Icon", "Choose an existing icon file for the Global Icon first (or switch it off).", 0, $tGUI)
-				Return
-			EndIf
-			IniWrite($associni, $sAssoc, "globalicon", $sGIcon)
-			IniWrite($associni, $sAssoc, "globaliconon", "1")
-		Else
-			If $sGIcon <> "" Then IniWrite($associni, $sAssoc, "globalicon", $sGIcon) ; kept for the next time it is switched on
-			IniDelete($associni, $sAssoc, "globaliconon")
-		EndIf
-	EndIf
-	; Global Default FAP Association of the selected association
-	If $sAssoc <> "" And $sAssoc <> "(All associations)" Then
-		If _IsChk($globalDefChk) Then
-			IniWrite($associni, $sAssoc, "globaldefault", "1")
-		Else
-			IniDelete($associni, $sAssoc, "globaldefault")
-		EndIf
-	EndIf
 	; index
 	$index = Number(GUICtrlRead($iconindex))
 	If $index = 0 Then
@@ -2443,11 +2612,11 @@ Func _SaveTypes()
 		Local $sExpected = _GetNewItemsTemplatePath($ext)
 		If Not FileExists($sExpected) Then
 			MsgBox(48, "File Types - Template Missing", "Please add the file with this name:" & @CRLF & @CRLF & _
-				StringUpper($ext) & "." & $ext & @CRLF & @CRLF & "Folder: Data\newitems", 0, $tGUI)
+				StringUpper($ext) & "." & $ext & @CRLF & @CRLF & "Folder: Data\newitems", 0, $teGUI)
 			Return
 		EndIf
 	EndIf
-	MsgBox(0 + 64, "File Types", "Settings for '." & $ext & "' saved.", 0, $tGUI)
+	_TypeEditorClose() ; back to the list (it shows the saved settings)
 EndFunc
 
 Func _FtypeChange()
@@ -2571,12 +2740,14 @@ EndFunc
 
 Func _tGUICancel()
 	; close button (X): leave without applying anything and without asking (the Done button applies icon changes)
+	GUISetState(@SW_HIDE, $teGUI)
 	GUISetState(@SW_HIDE, $tGUI)
 	GUISetState(@SW_ENABLE, $nGUI)
 	WinActivate($nGUI) ; bring to front
 EndFunc
 
 Func _tGUIClose()
+	If Not _GlobalSave() Then Return ; Global Icon / Global Default of the selected association
 	If $iconchange And $state = 1 Then ; if icons changed and active
 		If 6 = MsgBox(4 + 32, "File Types", "Changes have been made while associations are active" & @CRLF & "and will be applied now.  Continue?", 0, $tGUI) Then
 			$iconchange = False
@@ -4134,6 +4305,7 @@ Func _ThemeListView($hLV)
 	If $hLV = $hsLV Then $hsHdr = $hHdr
 	If $hLV = $hAssocLV Then $hAssocHdr = $hHdr
 	If $hLV = $hGroupLV Then $hGroupHdr = $hHdr
+	If $hLV = $hTypeLV Then $hTypeHdr = $hHdr
 	If $fDarkApi Then DllCall("uxtheme.dll", "bool", 133, "hwnd", $hLV, "bool", $fDark) ; AllowDarkModeForWindow (Windows 10 1903+ only)
 	If $fDark And $fDarkApi Then
 		_ThemeSetWT($hLV, "DarkMode_Explorer")
@@ -4235,7 +4407,7 @@ EndFunc
 
 Func _ThemeApply($hOnly = 0)
 	; $hOnly = 0: all main GUIs (+ tray/menus, SendTo list, icons); otherwise only the given GUI (e.g. a dialog)
-	Local $aTargets[9] = [$nGUI, $aGUI, $tGUI, $sGUI, $stGUI, $rdGUI, $eGUI, $gmGUI, $geGUI], $iCount = 9
+	Local $aTargets[10] = [$nGUI, $aGUI, $tGUI, $sGUI, $stGUI, $rdGUI, $eGUI, $gmGUI, $geGUI, $teGUI], $iCount = 10
 	Local $sBtn = "", $sEdit = "", $sList = "", $sClassic = ""
 	Local $id, $iMax, $h, $sClass, $iStyle, $iType, $j, $aRet, $bMuted, $iBk, $iVal = 0, $hHdr
 	If $hOnly Then
@@ -4330,6 +4502,7 @@ Func _ThemeApply($hOnly = 0)
 		_ThemeListView($hsLV)
 		_ThemeListView($hAssocLV)
 		_ThemeListView($hGroupLV)
+		_ThemeListView($hTypeLV)
 		; profile action icons in the matching colour (black on light, white on dark)
 		_ProfileIconsReload()
 	EndIf
@@ -4597,7 +4770,7 @@ EndFunc
 #Region Update checker
 ;=======================================================================================
 ; Update checker.  Reads the latest version from .github/version.pfa (GitHub, main branch), the file only contains the
-; version number (ie 3.0.0.7).  If it is newer than the running version, a message offers the release page
+; version number (ie 3.0.0.8).  If it is newer than the running version, a message offers the release page
 ;   https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/<version>
 ; Source 1 is the GitHub API (changes show up within seconds), source 2 is raw.githubusercontent.com (fallback, GitHub
 ; caches that for about 5 minutes).  The request is asynchronous (the program does not wait for the network), the main
@@ -4709,7 +4882,7 @@ Func _UpdateFinish($bOK, $sLatest)
 EndFunc
 
 Func _VersionIsNewer($sNew, $sCur)
-	; True if version $sNew (ie 3.0.0.7) is higher than $sCur, compared number by number
+	; True if version $sNew (ie 3.0.0.8) is higher than $sCur, compared number by number
 	Local $a = StringSplit($sNew, "."), $b = StringSplit($sCur, "."), $i, $x, $y
 	For $i = 1 To 4
 		$x = 0
@@ -5024,7 +5197,7 @@ Func _ReadmeText()
 	$s &= "README.TXT" & @CRLF
 	$s &= "==========" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "FileAssociatorPortable  (version 3.0.0.7)   (formerly PortableFileAssociator)" & @CRLF
+	$s &= "FileAssociatorPortable  (version 3.0.0.8)   (formerly PortableFileAssociator)" & @CRLF
 	$s &= "Take your file associations with you.  Open local files with your portable applications." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:  ShihabUddinX" & @CRLF
@@ -5050,7 +5223,7 @@ Func _ReadmeText()
 	$s &= "Settings = The gear icon at the bottom right opens the Settings window: theme, start and exit options," & @CRLF
 	$s &= "           update check, splash screen (see ""Settings"" below)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Version  = The version number (ie v3.0.0.7) is shown at the bottom left of the main window.  It is also the" & @CRLF
+	$s &= "Version  = The version number (ie v3.0.0.8) is shown at the bottom left of the main window.  It is also the" & @CRLF
 	$s &= "           file version of FileAssociatorPortable.exe." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner    = ShihabUddinX (owner and trademark).  Also written in the file properties of" & @CRLF
@@ -5259,6 +5432,10 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "File Types:" & @CRLF
 	$s &= "===========" & @CRLF
+	$s &= "The File Types button opens a list of the file types (extensions) of the associations.  The columns are File Type" & @CRLF
+	$s &= "(with its icon), Association, Default FAP Association, Icon and Options (Hide ext, Host, New menu); a Global Icon or" & @CRLF
+	$s &= "Global Default of an association is shown as such.  Select a file type and use Edit.  Above the list:" & @CRLF
+	$s &= "" & @CRLF
 	$s &= "Association = Filter the list of file types by association name.  Choose All to show every extension." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Global Icon = One icon for ALL file types of the SELECTED association.  The box and the icon file, index and ""...""" & @CRLF
@@ -5266,7 +5443,7 @@ Func _ReadmeText()
 	$s &= "        (not for ""All associations"").  While Global Icon is on, no separate icon can be chosen for these file" & @CRLF
 	$s &= "        types (Iconfile, Index and the icon button of the file type are locked and the preview shows the global" & @CRLF
 	$s &= "        icon).  It does not change the icon settings of the single file types: switch it off and they are" & @CRLF
-	$s &= "        available again.  It is saved with ""Save File Type"" and used instead of the own icon when the" & @CRLF
+	$s &= "        available again.  It is saved with Done and used instead of the own icon when the" & @CRLF
 	$s &= "        associations are added.  If a file type is in two associations, the Global Icon of an association that" & @CRLF
 	$s &= "        has it switched on is used.  Stored in the association INI as globalicon=<path,index> and" & @CRLF
 	$s &= "        globaliconon=1." & @CRLF
@@ -5275,13 +5452,24 @@ Func _ReadmeText()
 	$s &= "        action) of ALL its file types.  The box is only available when a single association is selected in the" & @CRLF
 	$s &= "        Association list (not for ""All associations"") and not for an association that is in a group (an entry in" & @CRLF
 	$s &= "        a group has no default action).  While it is on, no separate Default FAP Association can be chosen for" & @CRLF
-	$s &= "        these file types (the list of the file type is locked and shows the association).  It does not change" & @CRLF
+	$s &= "        these file types (the Default FAP Association of the file type is locked and shows the association).  It does not change" & @CRLF
 	$s &= "        the Default FAP Association settings of the single file types: switch it off and they are available" & @CRLF
-	$s &= "        again.  It is saved with ""Save File Type"" and used instead of the own setting when the associations are" & @CRLF
+	$s &= "        again.  It is saved with Done and used instead of the own setting when the associations are" & @CRLF
 	$s &= "        added.  If a file type is in two associations, the association that has it switched on is used." & @CRLF
 	$s &= "        Stored in the association INI as globaldefault=1." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "File Type = Selected file type." & @CRLF
+	$s &= "Edit = Opens the ""Edit File Type"" window for the selected file type.  A double-click on a file type does the" & @CRLF
+	$s &= "       same.  The settings of the window (all below) belong to that one file type." & @CRLF
+	$s &= "" & @CRLF
+	$s &= "Done = Saves the Global Icon / Global Default FAP Association of the selected association, closes the window and" & @CRLF
+	$s &= "       prompts to apply changes if any have been made while the associations are active." & @CRLF
+	$s &= "" & @CRLF
+	$s &= "Close button (X) = Works like Cancel: the window is closed without saving the Global settings, without applying" & @CRLF
+	$s &= "       anything and without asking." & @CRLF
+	$s &= "" & @CRLF
+	$s &= "The Edit File Type window:" & @CRLF
+	$s &= "--------------------------" & @CRLF
+	$s &= "File Type = The file type (extension) that is edited." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Default FAP Association = Default FAP association for the selected extension (dbl-click action)." & @CRLF
 	$s &= "" & @CRLF
@@ -5310,12 +5498,9 @@ Func _ReadmeText()
 	$s &= "                    A message appears if the file is missing.  The host's own ""New"" entry for the extension" & @CRLF
 	$s &= "                    is backed up and restored when the associations are removed." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Save File Type = Save any file type changes.  Must be done after each change." & @CRLF
+	$s &= "Save = Save the changes of the file type and return to the list." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Done = Closes the file type edit dialog, and prompts to apply changes if any have been made while the" & @CRLF
-	$s &= "       associations are active." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Close button (X) = Works like Cancel: the window is closed without applying anything and without asking." & @CRLF
+	$s &= "Cancel = Close the Edit window without saving.  The close button (X) of that window does the same." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "For new file extensions, the icon will initially be set to the first association defined in the INI file" & @CRLF
