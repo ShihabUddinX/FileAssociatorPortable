@@ -442,6 +442,7 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 - File extension entries are also written to `SystemFileAssociations\.<ext>\shell`, so they show up even when Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4). Use **Remove File Associations** and **Add File Associations** once after updating.
 - **Run as Admin** shows the Windows confirmation (UAC) every time the entry is used. It is not available for the Recycle Bin.
 - After updating FAP, use **Remove File Associations** and then **Add File Associations** once, so the new commands (`%%1`, Run as Admin, Folder Command) are written to the registry.
+- FileAssociator Portable is still unstable, so it cannot yet fully comply with PortableApps.com Platform standards, including synchronized language settings and splash screen disabling.
 
 ---
 
