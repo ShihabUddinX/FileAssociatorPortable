@@ -79,7 +79,7 @@ Global $wndMSG, $wndMSG_msg = -1, $hMutex = 0, $hOldWin = 0, $aMutexH[1] = [0], 
 
 ; Windows 7 (build 7600) is the oldest supported Windows
 If _OSBuildNumber() < 7600 Then
-	MsgBox(16, "FileAssociatorPortable", "FileAssociatorPortable needs Windows 7 or newer.")
+	_LanguageMsgBox(16, "FileAssociatorPortable", "FileAssociatorPortable needs Windows 7 or newer.")
 	Exit
 EndIf
 
@@ -151,17 +151,15 @@ Global $iThemeMode = 0, $fDark = False ; theme: 0 = system, 1 = light, 2 = dark
 Global $iBgCol = 0xF0F0F0, $iCtrlCol = 0xFFFFFF, $iTextCol = 0x000000, $iLightBg = 0xF0F0F0
 Global $rdGUI, $rdEdit, $rdClose, $fReadmeLoaded = False ; embedded Readme window
 Global $stCancel
-Global $nSettings, $stGUI, $stTheme, $stAddStart, $stRemoveExit, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stClassicContext, $stDone
-Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False, $fSetClassicContext = False ; Settings (settings.ini)
-Global $fClassicContextOwned = False, $fContextMenuNeedsRefresh = False, $fWindowsShuttingDown = False
-Global Const $FAP_CLASSIC_MENU_KEY = "HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
-Global Const $FAP_CONTEXT_RUNONCE_KEY = "HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce"
-Global Const $FAP_CONTEXT_RUNONCE_NAME = "FileAssociatorPortable_RestoreModernContextMenu"
-Global Const $FAP_CONTEXT_STATE_KEY = "HKCU\Software\ShihabUddinX\FileAssociatorPortable"
-Global Const $FAP_CONTEXT_STATE_NAME = "TemporaryClassicContextMenu"
+Global $nSettings, $stGUI, $stTheme, $stLanguage, $stAddStart, $stRemoveExit, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stDone
+Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False ; Settings (settings.ini)
+Global $sLanguageCode = "en_US", $sLanguageBeforeSettings = "en_US", $sLanguageName = "English (United States)"
+Global $oLanguageStrings = 0, $oLanguageControlSources = 0, $oLanguageWindowSources = 0
+Global $aLanguageCodes[1], $iLanguageCount = 0
+Global $languageDir = ""
 Global $aMutedLbl[6][3] ; muted labels: [n][0] = ctrl id, [n][1] = light colour, [n][2] = dark colour
 Global Const $aProfIconNames[5] = ["New_Profile", "Clone_Profile", "Rename_Profile", "Remove_Profile", "Settings"]
-Global $refreshnow, $trayexit, $traysettings
+Global $refreshnow, $trayexit, $traysettings, $trayupdate
 Global $hAssocHdr = 0, $hsHdr = 0 ; list view headers (painted by hand in the dark theme)
 Global $globalDefChk ; File Types: Global Default FAP Association of the selected association
 Global $globalChk, $globalIcon, $globalIdx, $globalBrowse ; File Types: Global Icon of the selected association
@@ -220,6 +218,7 @@ Global Const $settingsini = $settingsdir & "\settings.ini"
 _ExeIniMigrateOldName() ; the app used to be called PortableFileAssociator: take over its .ini
 _SettingsMigrate() ; first start of this version: take over the old settings (profile.ini, state ini, exe ini)
 _SettingsLoad()
+_LanguageInitialize()
 Global $curProfile = IniRead($profileini, "profile", "active", "__error__")
 If $curProfile = "__error__" Or Not FileExists($settingsdir & "\" & $curProfile & "_assoc.ini") Then $curProfile = _GetNextProfile()
 Global $associni, $stateini, $typesini, $sendtoini
@@ -260,7 +259,7 @@ Func _OperatingMode()
 	If $arg1 Then
 		If $arg2 And Not FileExists($settingsdir & "\" & $arg2 & "_assoc.ini") Then
 			; passed invalid profile
-			MsgBox(16, "Error", "Invalid profile.")
+			_LanguageMsgBox(16, "Error", "Invalid profile.")
 			Exit
 		EndIf
 		Switch $arg1
@@ -275,7 +274,7 @@ Func _OperatingMode()
 				_FileAssociations("remove")
 				Exit
 			Case Else
-				MsgBox(16, "Error", "Invalid command.")
+				_LanguageMsgBox(16, "Error", "Invalid command.")
 				Exit
 		EndSwitch
 	Else
@@ -373,10 +372,10 @@ Func _OldVersionRunning()
 		_CloseOldVersion()
 		Exit
 	EndIf
-	If 6 <> MsgBox(4 + 32 + 256, "FileAssociatorPortable", "An older version of FileAssociatorPortable (PortableFileAssociator) is already running." & @CRLF & @CRLF & _
+	If 6 <> _LanguageMsgBox(4 + 32 + 256, "FileAssociatorPortable", "An older version of FileAssociatorPortable (PortableFileAssociator) is already running." & @CRLF & @CRLF & _
 			"Two versions cannot run at the same time." & @CRLF & "Close the older version and start this one?") Then Exit
 	If Not _CloseOldVersion() Then
-		MsgBox(48, "FileAssociatorPortable", "The older version could not be closed (it may run as administrator)." & @CRLF & @CRLF & _
+		_LanguageMsgBox(48, "FileAssociatorPortable", "The older version could not be closed (it may run as administrator)." & @CRLF & @CRLF & _
 				"Please close it yourself and start this program again.")
 		Exit
 	EndIf
@@ -399,7 +398,7 @@ Func _ReadINISections()
 	; association sections only ("@group:<name>" sections hold the groups, see _GroupNames)
 	Local $section = IniReadSectionNames($associni) ; get sections, INI must have at least 1 section
 	If @error Then
-		MsgBox(0, "Error", "Error reading INI file.")
+		_LanguageMsgBox(0, "Error", "Error reading INI file.")
 		_Exit()
 	EndIf
 	Local $aOut[1] = [0], $k
@@ -447,7 +446,7 @@ EndFunc
 
 Func _WriteMachineState($iState)
 	If IniWrite($machineini, $curProfile, "state", $iState) = 0 Then
-		MsgBox(16, "Error", "Could not save the machine-specific association state:" & @CRLF & $machineini)
+		_LanguageMsgBox(16, "Error", "Could not save the machine-specific association state:" & @CRLF & $machineini)
 		Return False
 	EndIf
 	IniWrite($stateini, "state", "state", $iState)
@@ -466,7 +465,7 @@ Func _SaveMachineSnapshot()
 
 	If Not FileExists($machineSnapshotDir) Then
 		If DirCreate($machineSnapshotDir) = 0 Then
-			MsgBox(16, "Error", "Could not create the machine snapshot folder:" & @CRLF & $machineSnapshotDir)
+			_LanguageMsgBox(16, "Error", "Could not create the machine snapshot folder:" & @CRLF & $machineSnapshotDir)
 			Return False
 		EndIf
 	EndIf
@@ -474,11 +473,11 @@ Func _SaveMachineSnapshot()
 		$sTarget = _MachineSnapshotPath($aSuffixes[$i])
 		If FileExists($aSources[$i]) Then
 			If FileCopy($aSources[$i], $sTarget, 1) = 0 Then
-				MsgBox(16, "Error", "Could not save the machine association snapshot:" & @CRLF & $sTarget)
+				_LanguageMsgBox(16, "Error", "Could not save the machine association snapshot:" & @CRLF & $sTarget)
 				Return False
 			EndIf
 		ElseIf FileExists($sTarget) And FileDelete($sTarget) = 0 Then
-			MsgBox(16, "Error", "Could not update the machine association snapshot:" & @CRLF & $sTarget)
+			_LanguageMsgBox(16, "Error", "Could not update the machine association snapshot:" & @CRLF & $sTarget)
 			Return False
 		EndIf
 	Next
@@ -754,11 +753,7 @@ Func _InitAllGUIs($guimode = "")
 	TraySetClick(8) ; show menu only on right-click
 	TraySetState(1) ; show tray icon
 
-	If $state = 1 Then
-		TraySetToolTip("FileAssociatorPortable (enabled)" & @CRLF & "Profile:  " & $curProfile)
-	Else
-		TraySetToolTip("FileAssociatorPortable (disabled)")
-	EndIf
+	_LanguageUpdateTrayTip()
 
 	; ===== message GUI for context menu, active but off screen
 	$contextGUI = GUICreate("", 1, 1, -1000, 0, -1, $WS_EX_TOOLWINDOW)
@@ -784,23 +779,23 @@ Func _InitAllGUIs($guimode = "")
 	; System restore
 	GUICtrlCreateGroup(" System Restore ", 16, 250, 278, 76)
 	$Button4 = GUICtrlCreateButton("Create System Restore Point", 30, 275, 250, 34)
-	GUICtrlSetTip(-1, "Create a System Restore Point.")
+	_LanguageSetTip(-1, "Create a System Restore Point.")
 	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
 
 	; Profile management
 	GUICtrlCreateGroup(" Profile ", 16, 342, 278, 142)
 	$nProfile = GUICtrlCreateCombo("", 30, 366, 250, 28, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
 	$nNew = GUICtrlCreatePic("", 51, 413, 32, 32)
-	GUICtrlSetTip(-1, "New profile")
+	_LanguageSetTip(-1, "New profile")
 	GUICtrlSetCursor(-1, 0)
 	$nClone = GUICtrlCreatePic("", 108, 413, 32, 32)
-	GUICtrlSetTip(-1, "Clone profile")
+	_LanguageSetTip(-1, "Clone profile")
 	GUICtrlSetCursor(-1, 0)
 	$nRename = GUICtrlCreatePic("", 165, 413, 32, 32)
-	GUICtrlSetTip(-1, "Rename profile")
+	_LanguageSetTip(-1, "Rename profile")
 	GUICtrlSetCursor(-1, 0)
 	$nRemove = GUICtrlCreatePic("", 222, 413, 32, 32)
-	GUICtrlSetTip(-1, "Remove profile")
+	_LanguageSetTip(-1, "Remove profile")
 	GUICtrlSetCursor(-1, 0)
 	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
 	$aMutedLbl[0][0] = GUICtrlCreateLabel("Profile actions", 30, 450, 250, 18)
@@ -815,7 +810,7 @@ Func _InitAllGUIs($guimode = "")
 
 	; settings icon (opens the Settings window: theme, start / exit options, ...)
 	$nSettings = GUICtrlCreatePic("", 262, 498, 32, 32)
-	GUICtrlSetTip(-1, "Settings")
+	_LanguageSetTip(-1, "Settings")
 	GUICtrlSetCursor(-1, 0)
 
 	; GUI events
@@ -867,15 +862,15 @@ Func _InitAllGUIs($guimode = "")
 	_GUICtrlListView_SetColumnWidth($hAssocLV, 3, 85)
 	_GUICtrlListView_SetColumnWidth($hAssocLV, 4, 65)
 	$aHelpBtn = GUICtrlCreateButton("?", 12, 336, 28, 28)
-	GUICtrlSetTip(-1, "Readme")
+	_LanguageSetTip(-1, "Readme")
 	$aAddBtn = GUICtrlCreateButton("Add", 60, 336, 84, 28)
-	GUICtrlSetTip(-1, "Add a new association.")
+	_LanguageSetTip(-1, "Add a new association.")
 	$aDelBtn = GUICtrlCreateButton("Delete", 152, 336, 84, 28)
-	GUICtrlSetTip(-1, "Delete the selected association.")
+	_LanguageSetTip(-1, "Delete the selected association.")
 	$aEditBtn = GUICtrlCreateButton("Edit", 244, 336, 84, 28)
-	GUICtrlSetTip(-1, "Edit the selected association (or double-click it).")
+	_LanguageSetTip(-1, "Edit the selected association (or double-click it).")
 	$aGrpBtn = GUICtrlCreateButton("Groups...", 336, 336, 92, 28)
-	GUICtrlSetTip(-1, "Create groups: the entries of a group are shown in a submenu with the name and icon of the group.")
+	_LanguageSetTip(-1, "Create groups: the entries of a group are shown in a submenu with the name and icon of the group.")
 	$aCloseBtn = GUICtrlCreateButton("Close", 464, 336, 84, 28)
 	GUICtrlSetOnEvent($aHelpBtn, "_AssocHelp")
 	GUICtrlSetOnEvent($aAddBtn, "_AssocAdd")
@@ -892,62 +887,62 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlCreateLabel("Association Name", 24, 28, 180, 16)
 	GUICtrlCreateLabel("Associated Types (extensions)", 216, 28, 320, 16)
 	$iSec = GUICtrlCreateInput("", 24, 46, 180, 23)
-	GUICtrlSetTip(-1, "Internal association name. Cannot include ',' or '*'.")
+	_LanguageSetTip(-1, "Internal association name. Cannot include ',' or '*'.")
 	$iMode = GUICtrlCreateInput("", 216, 46, 320, 23)
-	GUICtrlSetTip(-1, "File extensions only, separated by | (for example: txt|md|log)." & @CRLF & _
+	_LanguageSetTip(-1, "File extensions only, separated by | (for example: txt|md|log)." & @CRLF & _
 		"Files, folders, drives, recycle bin and background are the tick boxes below." & @CRLF & _
 		"Disabled while ""Files"" is ticked (all files).")
 	GUICtrlCreateLabel("Group", 24, 78, 200, 16)
 	$eGroup = GUICtrlCreateCombo("", 24, 94, 330, 24, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	GUICtrlSetTip(-1, "The entries of a group are shown in a submenu with the name and icon of the group." & @CRLF & "(none): the entry is shown directly in the context menu.")
+	_LanguageSetTip(-1, "The entries of a group are shown in a submenu with the name and icon of the group." & @CRLF & "(none): the entry is shown directly in the context menu.")
 	$eGroupBtn = GUICtrlCreateButton("Groups...", 362, 93, 110, 25)
-	GUICtrlSetTip(-1, "Create, rename or delete groups and choose their icons.")
+	_LanguageSetTip(-1, "Create, rename or delete groups and choose their icons.")
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	GUICtrlCreateGroup("Also add to", 12, 132, 536, 54)
 	$chkFiles = GUICtrlCreateCheckbox("Files", 24, 154, 80, 20)
-	GUICtrlSetTip(-1, "All files (wildcard *). The extension list is not needed and is disabled.")
+	_LanguageSetTip(-1, "All files (wildcard *). The extension list is not needed and is disabled.")
 	$chkFolders = GUICtrlCreateCheckbox("Folders", 112, 154, 80, 20)
-	GUICtrlSetTip(-1, "All folders.")
+	_LanguageSetTip(-1, "All folders.")
 	$chkDrives = GUICtrlCreateCheckbox("Drives", 200, 154, 80, 20)
-	GUICtrlSetTip(-1, "All drives. Drives have their own ""Drive Command"".")
+	_LanguageSetTip(-1, "All drives. Drives have their own ""Drive Command"".")
 	$chkRecycle = GUICtrlCreateCheckbox("Recycle Bin", 288, 154, 104, 20)
-	GUICtrlSetTip(-1, "The Recycle Bin.")
+	_LanguageSetTip(-1, "The Recycle Bin.")
 	$chkBackground = GUICtrlCreateCheckbox("Background", 400, 154, 110, 20)
-	GUICtrlSetTip(-1, "Empty space of a folder window and of the desktop (like ""Open Terminal here"")." & @CRLF & "Use %V for the folder, e.g.  wt.exe -d ""%V"".")
+	_LanguageSetTip(-1, "Empty space of a folder window and of the desktop (like ""Open Terminal here"")." & @CRLF & "Use %V for the folder, e.g.  wt.exe -d ""%V"".")
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	GUICtrlCreateGroup("Options", 12, 194, 536, 54)
 	$disChk = GUICtrlCreateCheckbox("Disabled", 24, 216, 100, 20)
-	GUICtrlSetTip(-1, "Disable this association without deleting its settings.")
+	_LanguageSetTip(-1, "Disable this association without deleting its settings.")
 	$singleChk = GUICtrlCreateCheckbox("Single file type", 136, 216, 150, 20)
-	GUICtrlSetTip(-1, "Show this association only when ONE item is selected (hidden when several are selected)." & @CRLF & "Applies to Files, Folders, Drives and extension types (e.g. iso).")
+	_LanguageSetTip(-1, "Show this association only when ONE item is selected (hidden when several are selected)." & @CRLF & "Applies to Files, Folders, Drives and extension types (e.g. iso).")
 	$runAdminChk = GUICtrlCreateCheckbox("Run as Admin", 298, 216, 130, 20)
-	GUICtrlSetTip(-1, "Run the command with administrator rights (UAC prompt)." & @CRLF & "Use this for programs that need admin access. Not used for the Recycle Bin.")
+	_LanguageSetTip(-1, "Run the command with administrator rights (UAC prompt)." & @CRLF & "Use this for programs that need admin access. Not used for the Recycle Bin.")
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	GUICtrlCreateGroup("Context menu", 12, 256, 536, 120)
 	GUICtrlCreateLabel("Context-menu title", 24, 276, 200, 16)
 	$iTitle = GUICtrlCreateInput("", 24, 292, 512, 23)
-	GUICtrlSetTip(-1, "Text displayed in the Windows context menu.")
+	_LanguageSetTip(-1, "Text displayed in the Windows context menu.")
 	GUICtrlCreateLabel("Context-menu icon", 24, 322, 200, 16)
 	GUICtrlCreateLabel("Icon index", 420, 322, 70, 16)
 	$iAssocIcon = GUICtrlCreateInput("", 24, 338, 310, 23)
-	GUICtrlSetTip(-1, "Optional icon file. Supports ICO, EXE and DLL files; relative paths are portable.")
+	_LanguageSetTip(-1, "Optional icon file. Supports ICO, EXE and DLL files; relative paths are portable.")
 	$iAssocIconBrowse = GUICtrlCreateButton("Browse...", 340, 337, 64, 25)
 	$iAssocIconIndex = GUICtrlCreateInput("0", 420, 338, 50, 23)
-	GUICtrlSetTip(-1, "Icon resource index. Usually 0 for ICO files.")
+	_LanguageSetTip(-1, "Icon resource index. Usually 0 for ICO files.")
 	$iAssocIconPreview = GUICtrlCreateIcon("", "", 496, 334, 32, 32)
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	GUICtrlCreateGroup("Commands", 12, 384, 536, 186)
 	GUICtrlCreateLabel("Command", 24, 404, 200, 16)
 	$iCommand = GUICtrlCreateInput("", 24, 420, 476, 23)
-	GUICtrlSetTip(-1, "%1 = selected file, folder or drive (one run per item)." & @CRLF & "%%1 = ALL selected items in one run, e.g.  FastCopy.exe %%1  ->  FastCopy.exe ""file1"" ""file2"" ""file3""" & @CRLF & "%V = current folder (background).")
+	_LanguageSetTip(-1, "%1 = selected file, folder or drive (one run per item)." & @CRLF & "%%1 = ALL selected items in one run, e.g.  FastCopy.exe %%1  ->  FastCopy.exe ""file1"" ""file2"" ""file3""" & @CRLF & "%V = current folder (background).")
 	$bBtn = GUICtrlCreateButton("...", 506, 420, 30, 23)
 	GUICtrlCreateLabel("Drive Command", 24, 450, 200, 16)
 	$iDriveCmd = GUICtrlCreateInput("", 24, 466, 476, 23)
-	GUICtrlSetTip(-1, "Command used for drives (only available when ""Drives"" is ticked)." & @CRLF & "Use %1 or %V WITHOUT quotes: a drive path like E:\ ends with a backslash." & @CRLF & "Example:  E:\PortableApps\Terminal\Terminal.exe -d %1" & @CRLF & "If empty, the Command is used for drives too.")
+	_LanguageSetTip(-1, "Command used for drives (only available when ""Drives"" is ticked)." & @CRLF & "Use %1 or %V WITHOUT quotes: a drive path like E:\ ends with a backslash." & @CRLF & "Example:  E:\PortableApps\Terminal\Terminal.exe -d %1" & @CRLF & "If empty, the Command is used for drives too.")
 	$bBtnDrive = GUICtrlCreateButton("...", 506, 466, 30, 23)
 	GUICtrlCreateLabel("Folder Command", 24, 496, 200, 16)
 	$iFolderCmd = GUICtrlCreateInput("", 24, 512, 476, 23)
-	GUICtrlSetTip(-1, "Command used for folders (only available when ""Folders"" is ticked)." & @CRLF & "Use %1 for the folder, e.g.  FastCopy.exe ""%1""   or  %%1 for all selected folders in one run." & @CRLF & "If empty, the Command is used for folders too (when the association also has other targets).")
+	_LanguageSetTip(-1, "Command used for folders (only available when ""Folders"" is ticked)." & @CRLF & "Use %1 for the folder, e.g.  FastCopy.exe ""%1""   or  %%1 for all selected folders in one run." & @CRLF & "If empty, the Command is used for folders too (when the association also has other targets).")
 	$bBtnFolder = GUICtrlCreateButton("...", 506, 512, 30, 23)
 	$aMutedLbl[2][0] = GUICtrlCreateLabel("%1 = one file, %%1 = all selected files, %V = current folder (background).", 24, 542, 512, 16)
 	$aMutedLbl[2][1] = 0x666666
@@ -955,7 +950,7 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetColor(-1, 0x666666)
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	$hBtn = GUICtrlCreateButton("?", 12, 582, 28, 28)
-	GUICtrlSetTip(-1, "Readme")
+	_LanguageSetTip(-1, "Readme")
 	$sBtn = GUICtrlCreateButton("Save", 372, 582, 84, 28)
 	$cBtn = GUICtrlCreateButton("Cancel", 464, 582, 84, 28)
 
@@ -1003,7 +998,7 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlCreateLabel("Group icon (optional)", 16, 64, 200, 16)
 	GUICtrlCreateLabel("Index", 344, 64, 40, 16)
 	$geIcon = GUICtrlCreateInput("", 16, 82, 250, 23)
-	GUICtrlSetTip(-1, "Optional icon file. Supports ICO, EXE and DLL files; relative paths are portable.")
+	_LanguageSetTip(-1, "Optional icon file. Supports ICO, EXE and DLL files; relative paths are portable.")
 	$geIconBrowse = GUICtrlCreateButton("Browse...", 272, 81, 64, 25)
 	$geIconIdx = GUICtrlCreateInput("0", 344, 82, 44, 23)
 	$gePreview = GUICtrlCreateIcon("", "", 394, 78, 32, 32)
@@ -1021,16 +1016,16 @@ Func _InitAllGUIs($guimode = "")
 
 	GUICtrlCreateLabel("Association:", 10, 13)
 	$ftypeAssocFilter = GUICtrlCreateCombo("", 78, 8, 180, 25, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
-	GUICtrlSetTip(-1, "Filter the file types by their association name. Choose All to show every extension.")
+	_LanguageSetTip(-1, "Filter the file types by their association name. Choose All to show every extension.")
 	$globalChk = GUICtrlCreateCheckbox("Global Icon", 10, 40, 100, 20)
-	GUICtrlSetTip(-1, "One icon for ALL file types of the selected association." & @CRLF & "Only available when an association is selected (not for All associations)." & @CRLF & "While it is on, no separate icon can be chosen for these file types.")
+	_LanguageSetTip(-1, "One icon for ALL file types of the selected association." & @CRLF & "Only available when an association is selected (not for All associations)." & @CRLF & "While it is on, no separate icon can be chosen for these file types.")
 	$globalIcon = GUICtrlCreateInput("", 112, 40, 222, 22)
-	GUICtrlSetTip(-1, "Global icon file (exe, dll or ico) of the selected association.")
+	_LanguageSetTip(-1, "Global icon file (exe, dll or ico) of the selected association.")
 	$globalIdx = GUICtrlCreateInput("0", 340, 40, 48, 22)
-	GUICtrlSetTip(-1, "Icon index in a multi-icon file (exe or dll).")
+	_LanguageSetTip(-1, "Icon index in a multi-icon file (exe or dll).")
 	$globalBrowse = GUICtrlCreateButton("...", 394, 41, 24, 20)
 	$globalDefChk = GUICtrlCreateCheckbox("Global Default FAP Association", 10, 66, 300, 20)
-	GUICtrlSetTip(-1, "Use the SELECTED association as the Default FAP Association (double-click action) of ALL its file types." & @CRLF & "Only available when an association is selected (not for All associations), and not for an association in a group." & @CRLF & "While it is on, no separate Default FAP Association can be chosen for these file types.")
+	_LanguageSetTip(-1, "Use the SELECTED association as the Default FAP Association (double-click action) of ALL its file types." & @CRLF & "Only available when an association is selected (not for All associations), and not for an association in a group." & @CRLF & "While it is on, no separate Default FAP Association can be chosen for these file types.")
 	$hTypeLV = _GUICtrlListView_Create($tGUI, "File Type|Association|Default FAP Association|Icon|Options", 10, 98, 540, 322, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
 	_GUICtrlListView_SetExtendedListViewStyle($hTypeLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 0, 85)
@@ -1039,7 +1034,7 @@ Func _InitAllGUIs($guimode = "")
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 3, 110)
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 4, 80)
 	$typeEditBtn = GUICtrlCreateButton("Edit", 10, 432, 90, 28)
-	GUICtrlSetTip(-1, "Edit the selected file type (or double-click it).")
+	_LanguageSetTip(-1, "Edit the selected file type (or double-click it).")
 	$donetypes = GUICtrlCreateButton("Done", 460, 432, 90, 28)
 
 	; ---- editor window: the settings of one file type
@@ -1050,33 +1045,33 @@ Func _InitAllGUIs($guimode = "")
 	$ftypelist = GUICtrlCreateInput("", 70, 12, 80, 22, $ES_READONLY)
 	GUICtrlCreateLabel("Default FAP Association:", 10, 61)
 	$defassoclist = GUICtrlCreateCombo("", 10, 81, 200, 25, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
-	GUICtrlSetTip(-1, "Default FAP association for the selected extension (double-click action). Windows 8 and newer may keep their protected Default app choice; change that in Windows Settings.")
+	_LanguageSetTip(-1, "Default FAP association for the selected extension (double-click action). Windows 8 and newer may keep their protected Default app choice; change that in Windows Settings.")
 	$hideext = GUICtrlCreateCheckbox("Hide extension", 160, 8)
-	GUICtrlSetTip(-1, "Prevent this extension from displaying in Explorer.")
+	_LanguageSetTip(-1, "Prevent this extension from displaying in Explorer.")
 	$copyhost = GUICtrlCreateCheckbox("Copy Host Associations", 160, 28)
-	GUICtrlSetTip(-1, "Copy any associations present on the Host computer for this extension.")
+	_LanguageSetTip(-1, "Copy any associations present on the Host computer for this extension.")
 	$hostoverride = GUICtrlCreateCheckbox("Host Precedence", 180, 48)
-	GUICtrlSetTip(-1, "If host default association exists, it will take precedence over the FAP default.")
+	_LanguageSetTip(-1, "If host default association exists, it will take precedence over the FAP default.")
 	GUICtrlCreateLabel("", 312, 6, 52, 52, $SS_BLACKFRAME) ; icon frame
 	$icondisplay = GUICtrlCreateIcon("", "", 314, 8, 48, 48)
 	GUICtrlCreateLabel("Index:", 379, 15)
 	$iconindex = GUICtrlCreateInput("0", 379, 35, 55, 23)
 	$indexupdown = GUICtrlCreateUpdown($iconindex, BitOR($UDS_ALIGNRIGHT, $UDS_NOTHOUSANDS))
-	GUICtrlSetTip(-1, "Icon index in a multi-icon file (exe or dll).")
+	_LanguageSetTip(-1, "Icon index in a multi-icon file (exe or dll).")
 	GUICtrlSetLimit(-1, 0, -10000)
 	GUICtrlCreateLabel("Iconfile (exe, dll, or ico):", 10, 114)
 	$ftypeicon = GUICtrlCreateInput("", 10, 134, 400, 20)
-	GUICtrlSetTip(-1, "Icon to display when a Host computer association is not the default action.")
+	_LanguageSetTip(-1, "Icon to display when a Host computer association is not the default action.")
 	$iconbrowse = GUICtrlCreateButton("...", 415, 138, 20, 16)
 	$showNewMenu = GUICtrlCreateCheckbox("Show in New menu in context menu", 10, 164, 245, 20)
-	GUICtrlSetTip(-1, "Add this file type to Explorer right-click > New submenu.")
+	_LanguageSetTip(-1, "Add this file type to Explorer right-click > New submenu.")
 	GUICtrlCreateLabel("New menu name:", 10, 191)
 	$newMenuName = GUICtrlCreateInput("", 105, 187, 345, 22)
-	GUICtrlSetTip(-1, "Display name shown under right-click > New. Default: FAP_<extension> File.")
+	_LanguageSetTip(-1, "Display name shown under right-click > New. Default: FAP_<extension> File.")
 	$useTemplate = GUICtrlCreateCheckbox("Use template file", 10, 221, 150, 20)
-	GUICtrlSetTip(-1, "Use Data\newitems\{UPPERCASE_EXTENSION}.{extension}. No custom template selection.")
+	_LanguageSetTip(-1, "Use Data\newitems\{UPPERCASE_EXTENSION}.{extension}. No custom template selection.")
 	$templateFile = GUICtrlCreateInput("", 10, 246, 440, 22, $ES_READONLY)
-	GUICtrlSetTip(-1, "FAP automatically looks for this exact filename inside Data\newitems.")
+	_LanguageSetTip(-1, "FAP automatically looks for this exact filename inside Data\newitems.")
 	$savetypes = GUICtrlCreateButton("Save", 262, 290, 90, 28)
 	$tecancel = GUICtrlCreateButton("Cancel", 358, 290, 90, 28)
 
@@ -1127,36 +1122,38 @@ Func _InitAllGUIs($guimode = "")
 #EndRegion ===== SendTo GUI
 
 #Region	===== Settings GUI
-	$stGUI = GUICreate("Settings", 360, 390, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	$stGUI = GUICreate("Settings", 360, 370, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
 	_AppGUIFont($stGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_SettingsCancel") ; close button (X) = Cancel
-	GUICtrlCreateLabel("Theme:", 20, 22, 60, 20)
-	$stTheme = GUICtrlCreateCombo("", 84, 18, 140, 24, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
-	GUICtrlSetTip(-1, "System follows the Windows app theme.")
-	$aMutedLbl[5][0] = GUICtrlCreateLabel("Dark controls are custom-drawn on Windows 7 to 11.", 232, 14, 120, 32)
+	GUICtrlCreateLabel("Language:", 20, 22, 60, 20)
+	$stLanguage = GUICtrlCreateCombo("", 84, 18, 260, 24, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
+	_LanguageSetTip(-1, "Choose a language file from App\Languages.")
+	GUICtrlCreateLabel("Theme:", 20, 52, 60, 20)
+	$stTheme = GUICtrlCreateCombo("", 84, 48, 140, 24, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
+	_LanguageSetTip(-1, "System follows the Windows app theme.")
+	$aMutedLbl[5][0] = GUICtrlCreateLabel("Dark controls are custom-drawn on Windows 7 to 11.", 232, 34, 120, 32)
 	$aMutedLbl[5][1] = 0x666666
 	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
-	$stAddStart = GUICtrlCreateCheckbox("Add associations on start", 20, 62, 320, 22)
-	GUICtrlSetTip(-1, "Add the associations of the active profile automatically when FAP starts.")
-	$stRemoveExit = GUICtrlCreateCheckbox("Remove associations on exit", 20, 90, 320, 22)
-	GUICtrlSetTip(-1, "Remove the associations again when FAP is closed.")
-	$stCheckUpd = GUICtrlCreateCheckbox("Check for updates on startup", 20, 118, 320, 22)
-	GUICtrlSetTip(-1, "Look for a newer version in the background each time FAP starts.")
-	$stStartMin = GUICtrlCreateCheckbox("Start minimized (to the tray)", 20, 146, 320, 22)
-	GUICtrlSetTip(-1, "Off: the main window is shown when FAP starts.")
-	$stNoSplash = GUICtrlCreateCheckbox("Disable splash screen", 20, 174, 320, 22)
-	GUICtrlSetTip(-1, "Saved as DisableSplash=true in FileAssociatorPortable.ini (next to the exe).")
-	$stCloseTray = GUICtrlCreateCheckbox("Close button (X) minimizes to the tray", 20, 202, 320, 22)
-	GUICtrlSetTip(-1, "Off: the close button exits FAP.")
-	$stClassicContext = GUICtrlCreateCheckbox("Temporarily use the classic context menu", 20, 232, 320, 22)
-	GUICtrlSetTip(-1, "Windows 11 only. Explorer restarts when the mode changes. FAP restores your previous mode on exit.")
-	$aMutedLbl[4][0] = GUICtrlCreateLabel("Windows 11 only. Explorer restarts briefly. If FAP is force-closed or power is lost, the previous menu mode is restored at next sign-in.", 20, 262, 320, 50)
+	$stAddStart = GUICtrlCreateCheckbox("Add associations on start", 20, 90, 320, 22)
+	_LanguageSetTip(-1, "Add the associations of the active profile automatically when FAP starts.")
+	$stRemoveExit = GUICtrlCreateCheckbox("Remove associations on exit", 20, 118, 320, 22)
+	_LanguageSetTip(-1, "Remove the associations again when FAP is closed.")
+	$stCheckUpd = GUICtrlCreateCheckbox("Check for updates on startup", 20, 146, 320, 22)
+	_LanguageSetTip(-1, "Look for a newer version in the background each time FAP starts.")
+	$stStartMin = GUICtrlCreateCheckbox("Start minimized (to the tray)", 20, 174, 320, 22)
+	_LanguageSetTip(-1, "Off: the main window is shown when FAP starts.")
+	$stNoSplash = GUICtrlCreateCheckbox("Disable splash screen", 20, 202, 320, 22)
+	_LanguageSetTip(-1, "Saved as DisableSplash=true in FileAssociatorPortable.ini (next to the exe).")
+	$stCloseTray = GUICtrlCreateCheckbox("Close button (X) minimizes to the tray", 20, 230, 320, 22)
+	_LanguageSetTip(-1, "Off: the close button exits FAP.")
+	$aMutedLbl[4][0] = GUICtrlCreateLabel("Done saves these settings. Cancel and the close button discard unsaved changes.", 20, 270, 320, 32)
 	$aMutedLbl[4][1] = 0x666666
 	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
-	$stDone = GUICtrlCreateButton("Done", 180, 340, 75, 28)
-	$stCancel = GUICtrlCreateButton("Cancel", 265, 340, 75, 28)
+	$stDone = GUICtrlCreateButton("Done", 180, 320, 75, 28)
+	$stCancel = GUICtrlCreateButton("Cancel", 265, 320, 75, 28)
+	GUICtrlSetOnEvent($stLanguage, "_LanguageEvent")
 	GUICtrlSetOnEvent($stTheme, "_ThemeEvent")
 	GUICtrlSetOnEvent($stDone, "_SettingsDone")
 	GUICtrlSetOnEvent($stCancel, "_SettingsCancel")
@@ -1192,7 +1189,7 @@ Func _InitAllGUIs($guimode = "")
 		GUISetState(@SW_SHOW, $nGUI) ; show main GUI
 		WinActivate($nGUI) ; the splash window had the focus
 	EndIf
-	_ContextMenuInitialize()
+	_LanguageApplyAll()
 EndFunc
 #EndRegion GUI Creation Functions (all GUIs)
 #Region Main GUI Functions
@@ -1308,6 +1305,7 @@ Func _InputName($sTitle, $sPrompt, $sDefault = "", $hParent = 0)
 	$idIn = GUICtrlCreateInput($sDefault, 12, 50, 306, 23)
 	$idOK = GUICtrlCreateButton("OK", 160, 92, 75, 26, $BS_DEFPUSHBUTTON)
 	$idCancel = GUICtrlCreateButton("Cancel", 243, 92, 75, 26)
+	_LanguageApplyGUI($gui)
 	_ThemeApply($gui)
 	GUISetState(@SW_SHOW, $gui)
 	GUICtrlSetState($idIn, $GUI_FOCUS)
@@ -1334,9 +1332,9 @@ Func _VerifyProfileName($newname)
 	While 1
 		$newname = StringStripWS(_InputName("Profiles...", "Enter new profile name:", $newname, $nGUI), 3) ; spaces inside the name are kept
 		If StringRegExp($newname, '[\\/:*?"<>|]') Then
-			MsgBox(48, "Error", "Name cannot contain illegal characters:" & @CRLF & @TAB & '\ / : * ? " < > |', 0, $nGUI)
+			_LanguageMsgBox(48, "Error", "Name cannot contain illegal characters:" & @CRLF & @TAB & '\ / : * ? " < > |', 0, $nGUI)
 		ElseIf FileExists($settingsdir & "\" & $newname & "_assoc.ini") Then
-			MsgBox(48, "Error", "Profile already exists.", 0, $nGUI)
+			_LanguageMsgBox(48, "Error", "Profile already exists.", 0, $nGUI)
 		Else
 			ExitLoop
 		EndIf
@@ -1356,7 +1354,7 @@ Func _RenameProfile()
 EndFunc
 
 Func _RemoveProfile()
-	If 7 = MsgBox(4 + 32, "Profiles...", "Really remove profile '" & GUICtrlRead($nProfile) & "'?" & @CRLF & _
+	If 7 = _LanguageMsgBox(4 + 32, "Profiles...", "Really remove profile '" & GUICtrlRead($nProfile) & "'?" & @CRLF & _
 					"This operation cannot be undone.", 0, $nGUI) Then Return
 	FileDelete($settingsdir & "\" & GUICtrlRead($nProfile) & "_*.ini")
 	_SetProfile(_GetNextProfile())
@@ -1402,13 +1400,13 @@ EndFunc
 Func _AddAssociations()
 	_FileAssociations("add")
 	_ActionButtonsState() ; set button states
-	TraySetToolTip("FileAssociatorPortable (enabled)" & @CRLF & "Profile:  " & $curProfile) ; set tooltip
+	_LanguageUpdateTrayTip()
 EndFunc
 
 Func _RemoveAssociations()
 	_FileAssociations("remove")
 	_ActionButtonsState() ; set button states
-	TraySetToolTip("FileAssociatorPortable (disabled)") ; set tooltip
+	_LanguageUpdateTrayTip()
 EndFunc
 
 Func _MainClose()
@@ -1445,13 +1443,13 @@ Func _CreateRestorePoint()
 	If $name <> "" Then
 		Local $objSR = ObjGet("winmgmts:{impersonationLevel=impersonate}!root/default:SystemRestore")
 		If Not IsObj($objSR) Then
-			MsgBox(48, "Error", "Could not access System Restore.", 0, $nGUI)
+			_LanguageMsgBox(48, "Error", "Could not access System Restore.", 0, $nGUI)
 			Return
 		EndIf
 		GUISetCursor(15, 1, $nGUI)
 		Local $ret = $objSR.CreateRestorePoint($name, 12, 100) ; APPLICATION_INSTALL, BEGIN_SYSTEM_CHANGE
 		GUISetCursor()
-		If $ret Then MsgBox(48, "Error", "Error creating Restore Point.", 0, $nGUI)
+		If $ret Then _LanguageMsgBox(48, "Error", "Error creating Restore Point.", 0, $nGUI)
 		$objSR = 0
 	EndIf
 EndFunc
@@ -1476,11 +1474,11 @@ EndFunc
 Func _AssocTargets($sSec)
 	; text for the "Targets" column: extensions + the ticked special targets
 	Local $s = StringReplace(StringStripWS(IniRead($associni, $sSec, "mode", ""), 8), "|", ", ")
-	If _AssocFlag($sSec, "files") Then $s = _AssocJoin($s, "Files")
-	If _AssocFlag($sSec, "folders") Then $s = _AssocJoin($s, "Folders")
-	If _AssocFlag($sSec, "drives") Then $s = _AssocJoin($s, "Drives")
-	If _AssocFlag($sSec, "recycle") Then $s = _AssocJoin($s, "Recycle Bin")
-	If _AssocFlag($sSec, "background") Then $s = _AssocJoin($s, "Background")
+	If _AssocFlag($sSec, "files") Then $s = _AssocJoin($s, _LanguageText("Files"))
+	If _AssocFlag($sSec, "folders") Then $s = _AssocJoin($s, _LanguageText("Folders"))
+	If _AssocFlag($sSec, "drives") Then $s = _AssocJoin($s, _LanguageText("Drives"))
+	If _AssocFlag($sSec, "recycle") Then $s = _AssocJoin($s, _LanguageText("Recycle Bin"))
+	If _AssocFlag($sSec, "background") Then $s = _AssocJoin($s, _LanguageText("Background"))
 	Return $s
 EndFunc
 
@@ -1523,13 +1521,13 @@ Func _RefreshAssocGUI($sSelect = "")
 		_GUICtrlListView_AddSubItem($hAssocLV, $idx, $sGrp, 1)
 		_GUICtrlListView_AddSubItem($hAssocLV, $idx, _AssocTargets($aNames[$i]), 2)
 		$sOpt = ""
-		If _AssocFlag($aNames[$i], "single") Then $sOpt = _AssocJoin($sOpt, "Single")
-		If _AssocFlag($aNames[$i], "admin") Then $sOpt = _AssocJoin($sOpt, "Admin")
+		If _AssocFlag($aNames[$i], "single") Then $sOpt = _AssocJoin($sOpt, _LanguageText("Single"))
+		If _AssocFlag($aNames[$i], "admin") Then $sOpt = _AssocJoin($sOpt, _LanguageText("Admin"))
 		_GUICtrlListView_AddSubItem($hAssocLV, $idx, $sOpt, 3)
 		If Number(IniRead($associni, $aNames[$i], "disabled", $GUI_UNCHECKED)) = $GUI_CHECKED Then
-			_GUICtrlListView_AddSubItem($hAssocLV, $idx, "Disabled", 4)
+			_GUICtrlListView_AddSubItem($hAssocLV, $idx, _LanguageText("Disabled"), 4)
 		Else
-			_GUICtrlListView_AddSubItem($hAssocLV, $idx, "Enabled", 4)
+			_GUICtrlListView_AddSubItem($hAssocLV, $idx, _LanguageText("Enabled"), 4)
 		EndIf
 		If $aNames[$i] = $sSel Then $iSel = $idx
 	Next
@@ -1576,7 +1574,7 @@ EndFunc
 Func _AssocEdit()
 	Local $tSec = _AssocSelected()
 	If $tSec = "" Then
-		MsgBox(0 + 64, "Edit Association", "Select an association in the list first.", 0, $aGUI)
+		_LanguageMsgBox(0 + 64, "Edit Association", "Select an association in the list first.", 0, $aGUI)
 		Return
 	EndIf
 	_AssocClearForm()
@@ -1646,15 +1644,15 @@ Func _SaveAssocSection()
 
 	$tSec = StringStripWS(GUICtrlRead($iSec), 8) ; get section to save, no spaces
 	If $tSec = "" Then
-		MsgBox(0 + 48, "Error", "Association Name cannot be blank.", 0, $eGUI)
+		_LanguageMsgBox(0 + 48, "Error", "Association Name cannot be blank.", 0, $eGUI)
 		Return
 	EndIf
 	If StringLeft($tSec, 1) = "@" Then
-		MsgBox(0 + 48, "Error", "Association Name cannot start with '@'.", 0, $eGUI)
+		_LanguageMsgBox(0 + 48, "Error", "Association Name cannot start with '@'.", 0, $eGUI)
 		Return
 	EndIf
 	If StringInStr($tSec, '*') Or StringInStr($tSec, ',') Then
-		MsgBox(0 + 48, "Error", "Association Name cannot contain ',' or '*' characters.", 0, $eGUI)
+		_LanguageMsgBox(0 + 48, "Error", "Association Name cannot contain ',' or '*' characters.", 0, $eGUI)
 		Return
 	EndIf
 
@@ -1670,14 +1668,14 @@ Func _SaveAssocSection()
 	For $i = 1 To $aChk[0]
 		Switch StringLower($aChk[$i])
 			Case "file", "files", "folder", "folders", "drive", "drives", "recycle", "background"
-				MsgBox(0 + 48, "Error", "'" & $aChk[$i] & "' is not a file extension." & @CRLF & _
+				_LanguageMsgBox(0 + 48, "Error", "'" & $aChk[$i] & "' is not a file extension." & @CRLF & _
 						"Use the tick boxes (Files, Folders, Drives, Recycle Bin, Background) for these targets.", 0, $eGUI)
 				Return
 		EndSwitch
 	Next
 	$bUsesMain = ($bFiles Or $bRecycle Or $bBackground Or $tMode <> "") ; targets that use the main Command
 	If Not $bUsesMain And Not $bFolders And Not $bDrives Then
-		MsgBox(0 + 48, "Error", "Select at least one target: enter file extensions or tick Files, Folders, Drives, Recycle Bin or Background.", 0, $eGUI)
+		_LanguageMsgBox(0 + 48, "Error", "Select at least one target: enter file extensions or tick Files, Folders, Drives, Recycle Bin or Background.", 0, $eGUI)
 		Return
 	EndIf
 
@@ -1691,46 +1689,46 @@ Func _SaveAssocSection()
 	If Not $bUsesMain Then
 		$tCommand = "" ; only folders / drives: they use their own commands
 		If $bDrives And $tDrive = "" Then
-			MsgBox(0 + 48, "Error", "Drive Command cannot be blank when the association is only for drives (and folders).", 0, $eGUI)
+			_LanguageMsgBox(0 + 48, "Error", "Drive Command cannot be blank when the association is only for drives (and folders).", 0, $eGUI)
 			Return
 		EndIf
 		If $bFolders And $tFolder = "" Then
-			MsgBox(0 + 48, "Error", "Folder Command cannot be blank when the association is only for folders (and drives).", 0, $eGUI)
+			_LanguageMsgBox(0 + 48, "Error", "Folder Command cannot be blank when the association is only for folders (and drives).", 0, $eGUI)
 			Return
 		EndIf
 	ElseIf StringStripWS($tCommand, 8) = "" Then
-		MsgBox(0 + 48, "Error", "Command cannot be blank.", 0, $eGUI)
+		_LanguageMsgBox(0 + 48, "Error", "Command cannot be blank.", 0, $eGUI)
 		Return
 	EndIf
 
 	IniReadSection($associni, $tSec) ; an association with this name already exists?
 	If Not @error And $tSec <> $sEditName Then ; (editing an association keeps its own name)
-		If 7 = MsgBox(4 + 32 + 256, "Save Association", "An association named '" & $tSec & "' already exists." & @CRLF & "Overwrite it?", 0, $eGUI) Then Return
+		If 7 = _LanguageMsgBox(4 + 32 + 256, "Save Association", "An association named '" & $tSec & "' already exists." & @CRLF & "Overwrite it?", 0, $eGUI) Then Return
 	EndIf
 
 	$tTitle = GUICtrlRead($iTitle)
 	If GUICtrlRead($iAssocIcon) <> "" And Not FileExists(GUICtrlRead($iAssocIcon)) Then
-		MsgBox(48, "Context-menu icon", "The selected icon file does not exist:" & @CRLF & GUICtrlRead($iAssocIcon), 0, $eGUI)
+		_LanguageMsgBox(48, "Context-menu icon", "The selected icon file does not exist:" & @CRLF & GUICtrlRead($iAssocIcon), 0, $eGUI)
 		Return
 	EndIf
 	If $tCommand <> "" Then
 		$atCommand = _CommandSplit($tCommand)
 		If StringInStr($atCommand[0], "%") Then
-			MsgBox(0 + 48, "Error", "Command cannot use environment variables.", 0, $eGUI)
+			_LanguageMsgBox(0 + 48, "Error", "Command cannot use environment variables.", 0, $eGUI)
 			Return
 		EndIf
 	EndIf
 	If $tDrive <> "" Then
 		$atCommand = _CommandSplit($tDrive)
 		If StringInStr($atCommand[0], "%") Then
-			MsgBox(0 + 48, "Error", "Drive Command cannot use environment variables.", 0, $eGUI)
+			_LanguageMsgBox(0 + 48, "Error", "Drive Command cannot use environment variables.", 0, $eGUI)
 			Return
 		EndIf
 	EndIf
 	If $tFolder <> "" Then
 		$atCommand = _CommandSplit($tFolder)
 		If StringInStr($atCommand[0], "%") Then
-			MsgBox(0 + 48, "Error", "Folder Command cannot use environment variables.", 0, $eGUI)
+			_LanguageMsgBox(0 + 48, "Error", "Folder Command cannot use environment variables.", 0, $eGUI)
 			Return
 		EndIf
 	EndIf
@@ -1839,18 +1837,18 @@ EndFunc
 Func _DeleteAssocSection()
 	Local $tSec = _AssocSelected()
 	If $tSec = "" Then
-		MsgBox(0 + 64, "Delete Association", "Select an association in the list first.", 0, $aGUI)
+		_LanguageMsgBox(0 + 64, "Delete Association", "Select an association in the list first.", 0, $aGUI)
 		Return
 	EndIf
 
 	Local $sections = _ReadINISections()
 	If $sections[0] = 1 Then ; last section, do not allow deletion
-		MsgBox(0 + 48, "Error", "You cannot delete the last file association." & @CRLF & _
+		_LanguageMsgBox(0 + 48, "Error", "You cannot delete the last file association." & @CRLF & _
 							"Please add another association before deleting this one.", 0, $aGUI)
 		Return
 	EndIf
 
-	If 7 = MsgBox(4 + 32 + 256, "Delete Association", "Delete the association '" & $tSec & "'?", 0, $aGUI) Then Return ; confirmation
+	If 7 = _LanguageMsgBox(4 + 32 + 256, "Delete Association", "Delete the association '" & $tSec & "'?", 0, $aGUI) Then Return ; confirmation
 	IniDelete($associni, $tSec) ; delete INI section
 	_RefreshAssocGUI()
 EndFunc
@@ -2151,18 +2149,18 @@ Func _RefreshTypeLV(ByRef $aFtypes)
 		EndIf
 		$idx = _GUICtrlListView_AddItem($hTypeLV, $sExt, $iImg)
 		If $oNames.Exists($sKey) Then _GUICtrlListView_AddSubItem($hTypeLV, $idx, $oNames.Item($sKey), 1)
-		If $oGDef.Exists($sKey) Then $sDef = $oGDef.Item($sKey) & " (global)"
+		If $oGDef.Exists($sKey) Then $sDef = $oGDef.Item($sKey) & " (" & _LanguageText("Global") & ")"
 		_GUICtrlListView_AddSubItem($hTypeLV, $idx, $sDef, 2)
 		If $oGIconOwner.Exists($sKey) Then
-			$sTxt = "Global (" & $oGIconOwner.Item($sKey) & ")"
+			$sTxt = _LanguageText("Global") & " (" & $oGIconOwner.Item($sKey) & ")"
 		Else
 			$sTxt = StringRegExpReplace($sOwnIcon, "^.*[\\/]", "")
 		EndIf
 		_GUICtrlListView_AddSubItem($hTypeLV, $idx, $sTxt, 3)
 		$sTxt = ""
-		If $bHide Then $sTxt = _AssocJoin($sTxt, "Hide ext")
-		If $bHost Then $sTxt = _AssocJoin($sTxt, "Host")
-		If $bNew Then $sTxt = _AssocJoin($sTxt, "New menu")
+		If $bHide Then $sTxt = _AssocJoin($sTxt, _LanguageText("Hide ext"))
+		If $bHost Then $sTxt = _AssocJoin($sTxt, _LanguageText("Host"))
+		If $bNew Then $sTxt = _AssocJoin($sTxt, _LanguageText("New menu"))
 		_GUICtrlListView_AddSubItem($hTypeLV, $idx, $sTxt, 4)
 		If $sExt = $sSel Then $iSel = $idx
 	Next
@@ -2174,7 +2172,7 @@ EndFunc
 Func _TypeEdit()
 	Local $ext = _TypeSelected()
 	If $ext = "" Then
-		MsgBox(0 + 64, "Edit File Type", "Select a file type in the list first.", 0, $tGUI)
+		_LanguageMsgBox(0 + 64, "Edit File Type", "Select a file type in the list first.", 0, $tGUI)
 		Return
 	EndIf
 	; clear the editor, then load the file type
@@ -2227,7 +2225,7 @@ Func _GlobalSave()
 	EndIf
 	If $fOn Then
 		If $sGIcon = "" Then
-			MsgBox(48, "File Types - Global Icon", "Choose an existing icon file for the Global Icon first (or switch it off).", 0, $tGUI)
+			_LanguageMsgBox(48, "File Types - Global Icon", "Choose an existing icon file for the Global Icon first (or switch it off).", 0, $tGUI)
 			Return False
 		EndIf
 		IniWrite($associni, $sAssoc, "globalicon", $sGIcon)
@@ -2416,7 +2414,6 @@ EndFunc
 Func _MY_WM_ENDSESSION($hWnd, $Msg, $wParam, $lParam)
 	#forceref $hWnd, $Msg, $lParam
 	If $wParam = 1 Then
-		$fWindowsShuttingDown = True
 		$onclose = 1 ; remove associations in exit func
 		_Exit()
 	EndIf
@@ -2713,7 +2710,7 @@ Func _SaveTypes() ; the Save button of the editor window
 	If $fUseTemplate Then
 		Local $sExpected = _GetNewItemsTemplatePath($ext)
 		If Not FileExists($sExpected) Then
-			MsgBox(48, "File Types - Template Missing", "Please add the file with this name:" & @CRLF & @CRLF & _
+			_LanguageMsgBox(48, "File Types - Template Missing", "Please add the file with this name:" & @CRLF & @CRLF & _
 				StringUpper($ext) & "." & $ext & @CRLF & @CRLF & "Folder: Data\newitems", 0, $teGUI)
 			Return
 		EndIf
@@ -2851,7 +2848,7 @@ EndFunc
 Func _tGUIClose()
 	If Not _GlobalSave() Then Return ; Global Icon / Global Default of the selected association
 	If $iconchange And $state = 1 Then ; if icons changed and active
-		If 6 = MsgBox(4 + 32, "File Types", "Changes have been made while associations are active" & @CRLF & "and will be applied now.  Continue?", 0, $tGUI) Then
+		If 6 = _LanguageMsgBox(4 + 32, "File Types", "Changes have been made while associations are active" & @CRLF & "and will be applied now.  Continue?", 0, $tGUI) Then
 			$iconchange = False
 			_RemoveFtypeSettings()
 			_WriteFtypeSettings()
@@ -2938,8 +2935,9 @@ Func _sDropAction()
 	GUICtrlCreateLabel("Parameters (optional):", 8, 116, 106, 17)
 	Local $scName = GUICtrlCreateInput("New Shortcut", 96, 78, 313, 21)
 	Local $scParams = GUICtrlCreateInput("", 120, 110, 289, 21)
-	Local $scOK = GUICtrlCreateButton("Ok", 152, 140, 49, 25)
+	Local $scOK = GUICtrlCreateButton("OK", 152, 140, 49, 25)
 	Local $scCancel = GUICtrlCreateButton("Cancel", 216, 140, 49, 25)
+	_LanguageApplyGUI($gui)
 	_ThemeApply($gui)
 
 	GUISetState()
@@ -2964,7 +2962,7 @@ Func _sDropAction()
 						$err = 0 ; reset err condition
 						For $j = 0 To _GUICtrlListView_GetItemCount($hsLV) - 1
 							If $name = _GUICtrlListView_GetItemText($hsLV, $j) Then
-								MsgBox(48, "Error", "This shortcut name already exists." & @CRLF & "Please choose another name.", 0, $sGUI)
+								_LanguageMsgBox(48, "Error", "This shortcut name already exists." & @CRLF & "Please choose another name.", 0, $sGUI)
 								$err = 1
 								ExitLoop ; exit for loop
 							EndIf
@@ -3016,7 +3014,7 @@ Func _SaveSendTo()
 	; check for state
 	If $state = 1 Then
 		; running
-		If 6 = MsgBox(4 + 32, "SendTo", "Saving while associations are active will immediately apply" & @CRLF & "the new settings.  Continue?", 0, $sGUI) Then
+		If 6 = _LanguageMsgBox(4 + 32, "SendTo", "Saving while associations are active will immediately apply" & @CRLF & "the new settings.  Continue?", 0, $sGUI) Then
 			; remove current shortcuts
 			_DoSendToShortcuts(False)
 		Else
@@ -3031,7 +3029,7 @@ Func _SaveSendTo()
 	Next
 	$sChanges = False
 	If $state = 1 Then _DoSendToShortcuts() ; apply new shortcuts
-	MsgBox(64, "SendTo", "Saved.", 0, $sGUI)
+	_LanguageMsgBox(64, "SendTo", "Saved.", 0, $sGUI)
 	Return True ; close the dialog from close func
 EndFunc
 
@@ -3045,7 +3043,7 @@ EndFunc
 
 Func _sCloseGUI()
 	If $sChanges Then
-		If 6 = MsgBox(4 + 32, "SendTo", "Save changes before closing?", 0, $sGUI) Then
+		If 6 = _LanguageMsgBox(4 + 32, "SendTo", "Save changes before closing?", 0, $sGUI) Then
 			If Not _SaveSendTo() Then Return ; don't close if we canceled applying settings
 		EndIf
 	EndIf
@@ -3192,7 +3190,7 @@ Func _WriteFtypeSettings()
 			If $fUseTemplate Then
 				$sTemplate = _GetNewItemsTemplatePath($aExts[$i])
 				If Not FileExists($sTemplate) Then
-					MsgBox(48, "File Types - Template Missing", "Please add the file with this name:" & @CRLF & @CRLF & _
+					_LanguageMsgBox(48, "File Types - Template Missing", "Please add the file with this name:" & @CRLF & @CRLF & _
 						StringUpper($aExts[$i]) & "." & $aExts[$i] & @CRLF & @CRLF & "Folder: Data\newitems")
 					; Keep the rest of this extension's association setup intact, but do not add it to New.
 					_RestoreShellNew($aExts[$i])
@@ -3459,7 +3457,7 @@ Func _FileAssociations($work)
 				$bNeedMain = ($bFiles Or $bRecycle Or $bBackground Or $bExt) ; targets that use the Command
 				If $section[$i] = "" Or $title = "none" Or Not ($bNeedMain Or $bDrives Or $bFolders) Or _
 						($bNeedMain And $cmdRaw = "") Or ($bDrives And $cmdDrive = "") Or ($bFolders And $cmdFolder = "") Then ; if any errors reading INI, goto next section
-					MsgBox(0, "Error", "Error reading INI section." & @CRLF & "Section = `" & $section[$i] & "`")
+					_LanguageMsgBox(0, "Error", "Error reading INI section." & @CRLF & "Section = `" & $section[$i] & "`")
 					ContinueLoop
 				EndIf
 				$bAdmin = _AssocFlag($section[$i], "admin") ; run as administrator
@@ -3591,7 +3589,7 @@ Func _FileAssociations($work)
 			$typesini = $sTypesINI
 			$sendtoini = $sSendToINI
 		Case Else ; invalid commandline
-			MsgBox(16, "Error", "Invalid argument.")
+			_LanguageMsgBox(16, "Error", "Invalid argument.")
 			Exit
 	EndSwitch
 EndFunc
@@ -3725,7 +3723,7 @@ EndFunc
 Func _GroupEdit()
 	Local $sName = _GroupSelected(), $aIcon
 	If $sName = "" Then
-		MsgBox(0 + 64, "Edit Group", "Select a group in the list first.", 0, $gmGUI)
+		_LanguageMsgBox(0 + 64, "Edit Group", "Select a group in the list first.", 0, $gmGUI)
 		Return
 	EndIf
 	$sGroupEdit = $sName
@@ -3766,21 +3764,21 @@ EndFunc
 Func _GroupSave()
 	Local $sName = StringStripWS(GUICtrlRead($geName), 3), $sIcon = "", $aSec, $k
 	If $sName = "" Then
-		MsgBox(0 + 48, "Error", "The group name cannot be blank.", 0, $geGUI)
+		_LanguageMsgBox(0 + 48, "Error", "The group name cannot be blank.", 0, $geGUI)
 		Return
 	EndIf
 	If StringRegExp($sName, '[\\/:*?"<>|]') Or $sName = "(none)" Then
-		MsgBox(0 + 48, "Error", "The group name cannot contain these characters:" & @CRLF & @TAB & '\ / : * ? " < > |' & @CRLF & "and cannot be (none).", 0, $geGUI)
+		_LanguageMsgBox(0 + 48, "Error", "The group name cannot contain these characters:" & @CRLF & @TAB & '\ / : * ? " < > |' & @CRLF & "and cannot be (none).", 0, $geGUI)
 		Return
 	EndIf
 	If $sName <> $sGroupEdit And _GroupExists($sName) Then
-		MsgBox(0 + 48, "Error", "A group named '" & $sName & "' already exists.", 0, $geGUI)
+		_LanguageMsgBox(0 + 48, "Error", "A group named '" & $sName & "' already exists.", 0, $geGUI)
 		Return
 	EndIf
 	If GUICtrlRead($geIcon) <> "" Then
 		$sIcon = _GetRelAssocIcon(GUICtrlRead($geIcon), Number(GUICtrlRead($geIconIdx)))
 		If @error Then
-			MsgBox(48, "Group icon", "The selected icon file does not exist:" & @CRLF & GUICtrlRead($geIcon), 0, $geGUI)
+			_LanguageMsgBox(48, "Group icon", "The selected icon file does not exist:" & @CRLF & GUICtrlRead($geIcon), 0, $geGUI)
 			Return
 		EndIf
 	EndIf
@@ -3804,13 +3802,13 @@ EndFunc
 Func _GroupDelete()
 	Local $sName = _GroupSelected(), $aSec, $k, $n
 	If $sName = "" Then
-		MsgBox(0 + 64, "Delete Group", "Select a group in the list first.", 0, $gmGUI)
+		_LanguageMsgBox(0 + 64, "Delete Group", "Select a group in the list first.", 0, $gmGUI)
 		Return
 	EndIf
 	$n = _GroupUsage($sName)
 	Local $sMsg = "Delete the group '" & $sName & "'?"
 	If $n > 0 Then $sMsg &= @CRLF & @CRLF & "Its " & $n & " entries are not deleted, they are shown directly in the context menu."
-	If 7 = MsgBox(4 + 32 + 256, "Delete Group", $sMsg, 0, $gmGUI) Then Return
+	If 7 = _LanguageMsgBox(4 + 32 + 256, "Delete Group", $sMsg, 0, $gmGUI) Then Return
 	$aSec = _ReadINISections()
 	For $k = 1 To $aSec[0]
 		If IniRead($associni, $aSec[$k], "group", "") = $sName Then IniDelete($associni, $aSec[$k], "group")
@@ -4485,9 +4483,9 @@ EndFunc
 Func _ThemeEvent()
 	Local $m = "system"
 	Switch GUICtrlRead($stTheme)
-		Case "Light"
+		Case _LanguageText("Light")
 			$m = "light"
-		Case "Dark"
+		Case _LanguageText("Dark")
 			$m = "dark"
 	EndSwitch
 	_ThemeLoad($m) ; preview only, it is saved with Done
@@ -5139,131 +5137,218 @@ Func _SettingSet($sKey, $bOn)
 	EndIf
 EndFunc
 
-Func _ContextMenuRecoveryCommand()
-	Local $sPS = @WindowsDir & "\System32\WindowsPowerShell\v1.0\powershell.exe"
-	Local $sRegPath = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
-	Local $sStatePath = "HKCU:\Software\ShihabUddinX\FileAssociatorPortable"
-	Local $sScript = "$p='" & $sRegPath & "';$s='" & $sStatePath & "';$owned=(Get-ItemPropertyValue -LiteralPath $s -Name '" & $FAP_CONTEXT_STATE_NAME & "' -ErrorAction SilentlyContinue) -eq '1';" & _
-			"if($owned){$changed=Test-Path -LiteralPath $p;if($changed){Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue};" & _
-			"if(-not (Test-Path -LiteralPath $p)){Remove-ItemProperty -LiteralPath $s -Name '" & $FAP_CONTEXT_STATE_NAME & "' -Force -ErrorAction SilentlyContinue;" & _
-			"if($changed){Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue;Start-Sleep -Milliseconds 500;" & _
-			"if(-not (Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process explorer.exe}}}}"
-	Return '"' & $sPS & '" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command "' & $sScript & '"'
-EndFunc
-
-Func _ContextMenuRecoverStale()
-	Local $bOwned = (RegRead($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) = "1")
-	If Not $bOwned And Not _RegValueExists($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME) Then Return SetError(0, 0, False)
-	Local $bRemoved = False
-	If $bOwned And _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
-		RegDelete($FAP_CLASSIC_MENU_KEY)
-		If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then Return SetError(1, 0, False)
-		$bRemoved = True
-		$fContextMenuNeedsRefresh = True
+Func _LanguageInitialize()
+	$languageDir = @ScriptDir & "\App\Languages"
+	If StringLower(StringRight(@ScriptDir, 4)) = "\app" Then $languageDir = @ScriptDir & "\Languages"
+	$oLanguageControlSources = ObjCreate("Scripting.Dictionary")
+	$oLanguageWindowSources = ObjCreate("Scripting.Dictionary")
+	If Not IsObj($oLanguageControlSources) Or Not IsObj($oLanguageWindowSources) Then
+		_LanguageMsgBox(48, "Language", "The language system could not initialize. English text will be used.")
+		$oLanguageStrings = 0
+		Return False
 	EndIf
-	RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
-	If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then Return SetError(2, 0, False)
-	RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
-	If _RegValueExists($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME) Then Return SetError(3, 0, False)
-	Return SetError(0, 0, $bRemoved)
-EndFunc
-
-Func _ContextMenuInitialize()
-	OnAutoItExitRegister("_ContextMenuRestore")
-	_ContextMenuRecoverStale()
-	If @error Then
-		$fClassicContextOwned = (RegRead($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) = "1")
-		MsgBox(48, "Context menu", "FAP could not finish restoring a previous temporary context-menu change. Windows will retry cleanup at next sign-in.")
+	_LanguageEnumerate()
+	If Not _LanguageLoad($sLanguageCode) Then
+		Local $sRequested = $sLanguageCode
+		If Not _LanguageLoad("en_US") Then
+			$sLanguageCode = "en_US"
+			$sLanguageName = "English (United States)"
+			$oLanguageStrings = ObjCreate("Scripting.Dictionary")
+			_LanguageMsgBox(48, "Language", "The selected language and the built-in en_US.ini file could not be loaded. English source text will be used.")
+		Else
+			_LanguageMsgBox(48, "Language", "Could not load language '" & $sRequested & "'. English (United States) is being used.")
+		EndIf
 	EndIf
-	If $fSetClassicContext And _OSBuildAtLeast(22000) Then
-		If Not _ContextMenuSet(True, False) Then Return
-	EndIf
-	If $fContextMenuNeedsRefresh Then _ContextMenuRefreshPending()
-EndFunc
-
-Func _ContextMenuSet($bUseClassic, $bRefresh = True)
-	If Not _OSBuildAtLeast(22000) Then Return True
-	If $bUseClassic Then
-		If $fClassicContextOwned Or _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then Return True
-		If Not RegWrite($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME, "REG_SZ", _ContextMenuRecoveryCommand()) Then
-			MsgBox(48, "Context menu", "FAP could not register automatic recovery for the temporary Windows 11 context-menu change.")
-			Return False
-		EndIf
-		If Not RegWrite($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME, "REG_SZ", "1") Then
-			RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
-			MsgBox(48, "Context menu", "FAP could not save the recovery marker for the temporary Windows 11 context-menu change.")
-			Return False
-		EndIf
-		If Not RegWrite($FAP_CLASSIC_MENU_KEY, "", "REG_SZ", "") Or Not _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
-			If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then RegDelete($FAP_CLASSIC_MENU_KEY)
-			If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
-				$fClassicContextOwned = True
-				MsgBox(48, "Context menu", "FAP could not enable the temporary classic context menu. Automatic recovery remains scheduled.")
-				Return False
-			EndIf
-			RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
-			If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then
-				$fClassicContextOwned = True
-				If Not $fWindowsShuttingDown Then MsgBox(48, "Context menu", "FAP could not clear its temporary-menu recovery marker. Automatic recovery remains scheduled.")
-				Return
-			EndIf
-			RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
-			MsgBox(48, "Context menu", "FAP could not enable the temporary classic context menu.")
-			Return False
-		EndIf
-		$fClassicContextOwned = True
-		$fContextMenuNeedsRefresh = True
-	Else
-		If Not $fClassicContextOwned Then Return True
-		RegDelete($FAP_CLASSIC_MENU_KEY)
-		If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
-			MsgBox(48, "Context menu", "FAP could not restore the previous context-menu mode. Automatic recovery remains scheduled.")
-			Return False
-		EndIf
-		RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
-		If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then
-			MsgBox(48, "Context menu", "FAP could not clear its temporary-menu recovery marker. Automatic recovery remains scheduled.")
-			Return False
-		EndIf
-		RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
-		$fClassicContextOwned = False
-		$fContextMenuNeedsRefresh = True
-	EndIf
-	If $bRefresh Then _ContextMenuRefreshPending()
+	If $iLanguageCount = 0 Then _LanguageMsgBox(48, "Language", "No language files were found in App\Languages. English source text will be used.")
 	Return True
 EndFunc
 
-Func _ContextMenuRefreshPending()
-	If Not $fContextMenuNeedsRefresh Then Return True
-	$fContextMenuNeedsRefresh = False
-	If _ContextMenuRestartExplorer() Then Return True
-	MsgBox(48, "Context menu", "Explorer could not be restarted. The registry setting has changed; restart Explorer manually to apply it.")
-	Return False
+Func _LanguageEnumerate()
+	$iLanguageCount = 0
+	ReDim $aLanguageCodes[1]
+	If Not FileExists($languageDir) Then Return False
+	Local $hSearch = FileFindFirstFile($languageDir & "\*.ini")
+	If $hSearch = -1 Then Return False
+	While 1
+		Local $sFile = FileFindNextFile($hSearch)
+		If @error Then ExitLoop
+		If StringRegExp($sFile, "^[a-z]{2}_[A-Z]{2}\.ini$") And Not StringInStr(FileGetAttrib($languageDir & "\" & $sFile), "D") Then
+			ReDim $aLanguageCodes[$iLanguageCount + 1]
+			$aLanguageCodes[$iLanguageCount] = StringTrimRight($sFile, 4)
+			$iLanguageCount += 1
+		EndIf
+	WEnd
+	FileClose($hSearch)
+	Return ($iLanguageCount > 0)
 EndFunc
 
-Func _ContextMenuRestartExplorer()
-	RunWait(@ComSpec & ' /d /c taskkill.exe /f /im explorer.exe >nul 2>&1', "", @SW_HIDE)
-	ProcessWaitClose("explorer.exe", 8)
-	If Not ProcessExists("explorer.exe") Then Run(@WindowsDir & "\explorer.exe", "", @SW_HIDE)
-	Return (ProcessWait("explorer.exe", 10) <> 0)
+Func _LanguageLoad($sCode)
+	If Not StringRegExp($sCode, "^[a-z]{2}_[A-Z]{2}$") Then Return SetError(1, 0, False)
+	Local $sFile = $languageDir & "\" & $sCode & ".ini"
+	If Not FileExists($sFile) Then Return SetError(2, 0, False)
+	Local $aStrings = IniReadSection($sFile, "Strings")
+	If @error Or Not IsArray($aStrings) Then Return SetError(3, 0, False)
+	Local $oStrings = ObjCreate("Scripting.Dictionary")
+	If Not IsObj($oStrings) Then Return SetError(4, 0, False)
+	For $i = 1 To $aStrings[0][0]
+		$oStrings.Item($aStrings[$i][0]) = $aStrings[$i][1]
+	Next
+	$oLanguageStrings = $oStrings
+	$sLanguageCode = $sCode
+	$sLanguageName = IniRead($sFile, "Language", "Name", $sCode)
+	Return True
 EndFunc
 
-Func _ContextMenuRestore()
-	If Not $fClassicContextOwned Then Return
-	RegDelete($FAP_CLASSIC_MENU_KEY)
-	If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
-		If Not $fWindowsShuttingDown Then MsgBox(48, "Context menu", "FAP could not restore the previous context-menu mode. Automatic recovery remains scheduled.")
+Func _LanguageText($sEnglish)
+	If IsObj($oLanguageStrings) Then
+		Local $sKey = $sEnglish
+		If Not $oLanguageStrings.Exists($sKey) Then $sKey = StringStripWS($sEnglish, 3)
+		If $oLanguageStrings.Exists($sKey) Then
+			Local $sTranslated = $oLanguageStrings.Item($sKey)
+			If $sTranslated <> "" Then Return $sTranslated
+		EndIf
+	EndIf
+	Return $sEnglish
+EndFunc
+
+Func _LanguageTextBlock($sEnglish)
+	Local $aLines = StringSplit($sEnglish, @CRLF, 2), $sTranslated = ""
+	For $i = 0 To UBound($aLines) - 1
+		If $i > 0 Then $sTranslated &= @CRLF
+		$sTranslated &= _LanguageText($aLines[$i])
+	Next
+	Return $sTranslated
+EndFunc
+
+Func _LanguageMsgBox($iFlags, $sTitle, $sText, $nTimeout = -1, $hWnd = 0)
+	Return MsgBox($iFlags, _LanguageText($sTitle), _LanguageTextBlock($sText), $nTimeout, $hWnd)
+EndFunc
+
+Func _LanguageSetTip($id, $sText, $sTitle = "", $iIcon = 0)
+	Return GUICtrlSetTip($id, _LanguageTextBlock($sText), _LanguageText($sTitle), $iIcon)
+EndFunc
+
+Func _LanguageApplyGUI($hGUI)
+	If Not $hGUI Or Not IsObj($oLanguageControlSources) Or Not IsObj($oLanguageWindowSources) Then Return
+	Local $sWindowKey = String($hGUI)
+	If Not $oLanguageWindowSources.Exists($sWindowKey) Then $oLanguageWindowSources.Add($sWindowKey, WinGetTitle($hGUI))
+	WinSetTitle($hGUI, "", _LanguageText($oLanguageWindowSources.Item($sWindowKey)))
+	Local $iMax = GUICtrlCreateDummy(), $id, $h, $sClass, $sKey, $sSource, $aRoot
+	GUICtrlDelete($iMax)
+	For $id = 3 To $iMax
+		$h = GUICtrlGetHandle($id)
+		If Not $h Then ContinueLoop
+		$aRoot = DllCall("user32.dll", "hwnd", "GetAncestor", "hwnd", $h, "uint", 2) ; GA_ROOT
+		If @error Then ContinueLoop
+		If $aRoot[0] <> $hGUI Then ContinueLoop
+		$sClass = _ThemeClass($h)
+		If $sClass <> "Button" And $sClass <> "Static" Then ContinueLoop
+		$sKey = String($id)
+		If Not $oLanguageControlSources.Exists($sKey) Then
+			$sSource = _ThemeWindowText($h)
+			If $sSource = "" Then ContinueLoop
+			$oLanguageControlSources.Add($sKey, $sSource)
+		EndIf
+		GUICtrlSetData($id, _LanguageText($oLanguageControlSources.Item($sKey)))
+	Next
+EndFunc
+
+Func _LanguageApplyAll()
+	Local $aWindows[11] = [$contextGUI, $nGUI, $aGUI, $eGUI, $gmGUI, $geGUI, $tGUI, $teGUI, $sGUI, $stGUI, $rdGUI]
+	For $i = 0 To UBound($aWindows) - 1
+		_LanguageApplyGUI($aWindows[$i])
+	Next
+	_LanguageUpdateListViewHeaders()
+	If $hAssocLV Then _RefreshAssocGUI()
+	_LanguageUpdateCombos()
+	_LanguageApplyTray()
+	_LanguageUpdateTrayTip()
+EndFunc
+
+Func _LanguageUpdateListViewHeaders()
+	_LanguageSetListViewHeaders($hAssocLV, "Name|Group|Targets|Options|State")
+	_LanguageSetListViewHeaders($hGroupLV, "Name|Entries")
+	_LanguageSetListViewHeaders($hTypeLV, "File Type|Association|Default FAP Association|Icon|Options")
+	_LanguageSetListViewHeaders($hsLV, "Shortcut Name|Path")
+EndFunc
+
+Func _LanguageSetListViewHeaders($hListView, $sHeaders)
+	If Not $hListView Then Return
+	Local $aHeaders = StringSplit($sHeaders, "|", 2)
+	For $i = 0 To UBound($aHeaders) - 1
+		_GUICtrlListView_SetColumn($hListView, $i, _LanguageText($aHeaders[$i]))
+	Next
+EndFunc
+
+Func _LanguageUpdateCombos()
+	If $stTheme Then
+		Local $sSelected = "System"
+		Switch _ThemeModeName()
+			Case "light"
+				$sSelected = "Light"
+			Case "dark"
+				$sSelected = "Dark"
+		EndSwitch
+		GUICtrlSetData($stTheme, "")
+		GUICtrlSetData($stTheme, _LanguageText("System") & "|" & _LanguageText("Light") & "|" & _LanguageText("Dark"), _LanguageText($sSelected))
+	EndIf
+	_LanguagePopulateCombo()
+EndFunc
+
+Func _LanguagePopulateCombo()
+	If Not $stLanguage Then Return
+	Local $sList = "", $sSelected = "", $sName, $sCode
+	For $i = 0 To $iLanguageCount - 1
+		$sCode = $aLanguageCodes[$i]
+		$sName = IniRead($languageDir & "\" & $sCode & ".ini", "Language", "Name", $sCode)
+		$sName = StringReplace($sName, "|", "/")
+		$sName &= " (" & $sCode & ")"
+		If $sList <> "" Then $sList &= "|"
+		$sList &= $sName
+		If $sCode = $sLanguageCode Then $sSelected = $sName
+	Next
+	GUICtrlSetData($stLanguage, "")
+	If $sList = "" Then
+		GUICtrlSetState($stLanguage, $GUI_DISABLE)
 		Return
 	EndIf
-	RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
-	If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then
-		If Not $fWindowsShuttingDown Then MsgBox(48, "Context menu", "FAP restored the menu, but could not clear its recovery marker. Automatic recovery remains scheduled.")
+	GUICtrlSetData($stLanguage, $sList, $sSelected)
+	GUICtrlSetState($stLanguage, $GUI_ENABLE)
+EndFunc
+
+Func _LanguageSelectedCode()
+	Local $aSel = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", GUICtrlGetHandle($stLanguage), "uint", 0x0147, "wparam", 0, "lparam", 0) ; CB_GETCURSEL
+	If @error Or $aSel[0] < 0 Or $aSel[0] >= $iLanguageCount Then Return ""
+	Return $aLanguageCodes[$aSel[0]]
+EndFunc
+
+Func _LanguageEvent()
+	Local $sCode = _LanguageSelectedCode()
+	If $sCode = "" Or $sCode = $sLanguageCode Then Return
+	If Not _LanguageLoad($sCode) Then
+		_LanguageMsgBox(48, "Language", "Could not load language '" & $sCode & "'.")
+		_LanguagePopulateCombo()
 		Return
 	EndIf
-	RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
-	$fClassicContextOwned = False
-	$fContextMenuNeedsRefresh = True
-	If Not $fWindowsShuttingDown Then _ContextMenuRefreshPending()
+	_LanguageApplyAll()
+EndFunc
+
+Func _LanguageApplyTray()
+	If Not $traysettings Then Return
+	TrayItemSetText($traysettings, _LanguageText("Settings"))
+	TrayItemSetText($refreshnow, _LanguageText("Refresh icons now"))
+	TrayItemSetText($trayupdate, _LanguageText("Check for updates"))
+	TrayItemSetText($trayexit, _LanguageText("Exit"))
+EndFunc
+
+Func _LanguageUpdateTrayTip()
+	Local $sText = _LanguageText("FileAssociatorPortable")
+	If $state = 1 Then
+		$sText &= " (" & _LanguageText("Enabled") & ")" & @CRLF & _LanguageText("Profile") & ":  " & $curProfile
+	Else
+		$sText &= " (" & _LanguageText("Disabled") & ")"
+	EndIf
+	TraySetToolTip($sText)
 EndFunc
 
 Func _SettingsLoad()
@@ -5277,7 +5362,7 @@ Func _SettingsLoad()
 	$fSetCheckUpd = _SettingGet("checkupdateonstartup", True)
 	$fSetStartMin = _SettingGet("startminimized", False)
 	$fSetCloseTray = _SettingGet("closetotray", False)
-	$fSetClassicContext = _SettingGet("classiccontextmenu", False)
+	$sLanguageCode = IniRead($settingsini, "settings", "language", "en_US")
 	$onclose = Number($fSetRemoveExit)
 EndFunc
 
@@ -5326,8 +5411,7 @@ EndFunc
 
 Func _SettingsSync()
 	; show the current settings in the Settings window
-	GUICtrlSetData($stTheme, "") ; clear first: GUICtrlSetData adds to the list of a combo
-	GUICtrlSetData($stTheme, "System|Light|Dark", StringUpper(StringLeft(_ThemeModeName(), 1)) & StringTrimLeft(_ThemeModeName(), 1))
+	_LanguageUpdateCombos()
 	GUICtrlSetState($stTheme, $GUI_ENABLE)
 	GUICtrlSetState($aMutedLbl[5][0], $GUI_SHOW)
 	_AssocSetChk($stAddStart, $fSetAddStart)
@@ -5336,36 +5420,30 @@ Func _SettingsSync()
 	_AssocSetChk($stStartMin, $fSetStartMin)
 	_AssocSetChk($stNoSplash, _ExeIniFlag("DisableSplash"))
 	_AssocSetChk($stCloseTray, $fSetCloseTray)
-	_AssocSetChk($stClassicContext, $fSetClassicContext)
-	If _OSBuildAtLeast(22000) Then
-		GUICtrlSetState($stClassicContext, $GUI_ENABLE)
-	Else
-		GUICtrlSetState($stClassicContext, $GUI_DISABLE)
-	EndIf
 EndFunc
 
 Func _SettingsSave()
-	Local $bClassicContext = _IsChk($stClassicContext)
-	If Not _ContextMenuSet($bClassicContext) Then Return False
 	$fSetAddStart = _IsChk($stAddStart)
 	$fSetRemoveExit = _IsChk($stRemoveExit)
 	$fSetCheckUpd = _IsChk($stCheckUpd)
 	$fSetStartMin = _IsChk($stStartMin)
 	$fSetCloseTray = _IsChk($stCloseTray)
-	$fSetClassicContext = $bClassicContext
 	_SettingSet("addassociationonstart", $fSetAddStart)
 	_SettingSet("removeonexit", $fSetRemoveExit)
 	_SettingSet("checkupdateonstartup", $fSetCheckUpd)
 	_SettingSet("startminimized", $fSetStartMin)
 	_SettingSet("closetotray", $fSetCloseTray)
-	_SettingSet("classiccontextmenu", $fSetClassicContext)
+	IniWrite($settingsini, "settings", "language", $sLanguageCode)
 	IniWrite($settingsini, "settings", "theme", _ThemeModeName())
 	$onclose = Number($fSetRemoveExit)
 	If _IsChk($stNoSplash) <> _ExeIniFlag("DisableSplash") Then _ExeIniSet("DisableSplash", _IsChk($stNoSplash))
+	$sLanguageBeforeSettings = $sLanguageCode
 	Return True
 EndFunc
 
 Func _SettingsGUI()
+	$sLanguageBeforeSettings = $sLanguageCode
+	_LanguageEnumerate()
 	_SettingsSync()
 	GUISetState(@SW_DISABLE, $nGUI) ; disable main GUI
 	GUISetState(@SW_SHOW, $stGUI)
@@ -5394,7 +5472,11 @@ Func _SettingsDone()
 EndFunc
 
 Func _SettingsCancel()
-	; Cancel / close button (X): nothing is saved, a previewed theme is undone
+	; Cancel / close button (X): unsaved language and theme previews are undone
+	If $sLanguageCode <> $sLanguageBeforeSettings Then
+		If Not _LanguageLoad($sLanguageBeforeSettings) Then _LanguageLoad("en_US")
+		_LanguageApplyAll()
+	EndIf
 	_ThemeLoad() ; saved theme
 	_ThemeApply()
 	_SettingsHide()
@@ -5432,7 +5514,7 @@ Func _ExeIniSet($sKey, $bOn)
 	EndIf
 	$hFile = FileOpen($sIni, 2 + $iEnc) ; overwrite, keep the encoding
 	If $hFile = -1 Then
-		MsgBox(48, "Settings", "Could not write " & $sIni)
+		_LanguageMsgBox(48, "Settings", "Could not write " & $sIni)
 		Return
 	EndIf
 	FileWrite($hFile, $sTxt)
@@ -5512,7 +5594,7 @@ Func _UpdateComErr($oErr)
 EndFunc
 
 Func _UpdateCheckManual()
-	TrayTip("FileAssociatorPortable", "Checking for updates...", 3)
+	TrayTip(_LanguageText("FileAssociatorPortable"), _LanguageText("Checking for updates..."), 3)
 	_UpdateCheckStart(True)
 EndFunc
 
@@ -5600,15 +5682,15 @@ Func _UpdateFinish($bOK, $sLatest)
 	Local $fManual = $fUpdateManual
 	$fUpdateManual = False
 	If Not $bOK Then
-		If $fManual Then MsgBox(48 + 262144, "Check For Update", "Could not check for updates." & @CRLF & "Please check your internet connection and try again.")
+		If $fManual Then _LanguageMsgBox(48 + 262144, "Check For Update", "Could not check for updates." & @CRLF & "Please check your internet connection and try again.")
 		Return
 	EndIf
 	If _VersionIsNewer($sLatest, $version) Then
-		If 1 = MsgBox(1 + 64 + 262144, "Update available", "A new version of FileAssociatorPortable is available." & @CRLF & @CRLF & _
+		If 1 = _LanguageMsgBox(1 + 64 + 262144, "Update available", "A new version of FileAssociatorPortable is available." & @CRLF & @CRLF & _
 				"Installed version:  " & $version & @CRLF & "Latest version:  " & $sLatest & @CRLF & @CRLF & _
 				"Click OK to open the download page, or Cancel to close.") Then ShellExecute($UPDATE_RELEASE_URL & $sLatest)
 	ElseIf $fManual Then
-		MsgBox(64 + 262144, "Check For Update", "You are running the latest version (" & $version & ").")
+		_LanguageMsgBox(64 + 262144, "Check For Update", "You are running the latest version (" & $version & ").")
 	EndIf
 EndFunc
 
@@ -6313,8 +6395,8 @@ Func _ReadmeText()
 	$s &= "Settings:" & @CRLF
 	$s &= "=========" & @CRLF
 	$s &= "Click the gear icon at the bottom right of the main window (or 'Settings' in the tray menu).  Done saves the" & @CRLF
-	$s &= "options, Cancel and the close button (X) discard the changes (a theme chosen in the window is shown at once as" & @CRLF
-	$s &= "a preview and undone by Cancel).  They are stored in 'Data\settings\settings.ini' ([settings] section), the" & @CRLF
+	$s &= "options, Cancel and the close button (X) discard the changes (language and theme are previewed and undone by Cancel)." & @CRLF
+	$s &= "They are stored in 'Data\settings\settings.ini' ([settings] section), the" & @CRLF
 	$s &= "splash screen option in 'FileAssociatorPortable.ini' next to the exe.  The profile files only keep profile data" & @CRLF
 	$s &= "('Data\settings\profile.ini' has [profile] active=<last used profile>)." & @CRLF
 	$s &= "" & @CRLF
@@ -6324,6 +6406,11 @@ Func _ReadmeText()
 	$s &= "        Dark   = Always dark.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11;" & @CRLF
 	$s &= "                 title bars, system menus and Windows-owned dialogs may still use the Windows theme." & @CRLF
 	$s &= "        settings.ini:  theme=system | light | dark" & @CRLF
+	$s &= "" & @CRLF
+	$s &= "Language = Selects a language file from App\Languages.  The language change is previewed immediately." & @CRLF
+	$s &= "        Only files named xx_YY.ini are listed (for example en_US.ini and pt_BR.ini)." & @CRLF
+	$s &= "        en_US.ini is the default template.  The selected code is saved in settings.ini as language=en_US." & @CRLF
+	$s &= "        Translate values in [Strings] but keep the English keys unchanged.  Missing translations use English." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Add associations on start = The associations of the last active profile are added automatically when FAP" & @CRLF
 	$s &= "        is started without command line arguments." & @CRLF
@@ -6348,12 +6435,6 @@ Func _ReadmeText()
 	$s &= "        (use the tray menu item Exit to quit).  Off by default." & @CRLF
 	$s &= "        settings.ini:  closetotray=true | false" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Temporarily use the classic context menu = On Windows 11, use the classic menu while FAP is running." & @CRLF
-	$s &= "        Explorer restarts when the mode changes.  A pre-existing classic-menu choice is left alone." & @CRLF
-	$s &= "        On normal exit the previous mode is restored; after a force-close or power loss, Windows runs" & @CRLF
-	$s &= "        a one-time cleanup at next sign-in to restore it." & @CRLF
-	$s &= "        settings.ini:  classiccontextmenu=true | false" & @CRLF
-	$s &= "" & @CRLF
 	$s &= "Values:  true, 1, yes, on = on;  false, 0 or blank = off.  Example settings.ini:" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "    [settings]" & @CRLF
@@ -6363,7 +6444,7 @@ Func _ReadmeText()
 	$s &= "    checkupdateonstartup=true" & @CRLF
 	$s &= "    startminimized=false" & @CRLF
 	$s &= "    closetotray=false" & @CRLF
-	$s &= "    classiccontextmenu=false" & @CRLF
+	$s &= "    language=en_US" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Settings of older versions are taken over automatically the first time this version starts (no settings.ini" & @CRLF
 	$s &= "yet):  theme and 'commandline=add_gui' (-> add associations on start + start minimized, and its profile" & @CRLF
@@ -6372,8 +6453,6 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "NOTE:  The interface uses Segoe UI.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11." & @CRLF
 	$s &= "       Windows-owned message/file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
-	$s &= "       On Windows 11, the temporary classic-menu option restarts Explorer and restores the previous mode" & @CRLF
-	$s &= "       on exit or at next sign-in after an unexpected close or power loss." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Tray Menu:" & @CRLF
@@ -6469,9 +6548,6 @@ Func _ReadmeText()
 	$s &= "- Windows-specific dark APIs are only called on supported Windows 10 builds and newer.  The optional" & @CRLF
 	$s &= "  darkmodeapi=false setting disables those OS APIs but keeps FAP's custom-drawn Dark theme." & @CRLF
 	$s &= "- Windows-owned title bars, message/file dialogs, scrollbars and some system menus may still use the Windows theme." & @CRLF
-	$s &= "- On Windows 11, ""Temporarily use the classic context menu"" switches only while FAP runs.  Explorer restarts" & @CRLF
-	$s &= "  briefly when it changes.  If FAP is force-closed or power is lost, a one-time cleanup restores the previous" & @CRLF
-	$s &= "  mode at next sign-in.  An existing classic-menu setting is not modified." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Known Issues / Notes:" & @CRLF
 	$s &= "=====================" & @CRLF
@@ -6486,7 +6562,7 @@ Func _ReadmeText()
 	$s &= "  then Add once with the new exe)." & @CRLF
 	$s &= "- Windows protects extension defaults.  FAP preserves an existing UserChoice; the saved Default FAP Association" & @CRLF
 	$s &= "  is used for double-click only when Windows permits it.  Change protected defaults through Windows Settings > Default apps." & @CRLF
-	$s &= "- Without the temporary-classic option, Windows 11 shows these registry-based context-menu entries under ""Show more options""; native modern-menu integration is not implemented." & @CRLF
+	$s &= "- Windows 11 shows these registry-based context-menu entries under ""Show more options""; native modern-menu integration is not implemented." & @CRLF
 	$s &= "- 'Single file type' relies on the Windows verb setting MultiSelectModel=Single." & @CRLF
 	$s &= "- Mixed file-and-folder selections use AllFilesystemObjects; FAP dispatches each item to its file or folder command." & @CRLF
 	$s &= "- Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
