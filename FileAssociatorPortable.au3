@@ -779,6 +779,7 @@ Func _InitAllGUIs($guimode = "")
 	; Configuration shortcuts
 	GUICtrlCreateGroup(" Configuration ", 16, 122, 358, 112)
 	$Button3 = GUICtrlCreateButton("Associations", 28, 151, 104, 40, $BS_MULTILINE)
+	_LanguageSetTip($Button3, "Associations")
 	$Button6 = GUICtrlCreateButton("File Types", 140, 151, 104, 40, $BS_MULTILINE)
 	$Button8 = GUICtrlCreateButton("SendTo", 252, 151, 104, 40, $BS_MULTILINE)
 	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
@@ -958,7 +959,7 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	$hBtn = GUICtrlCreateButton("?", 12, 582, 28, 28)
 	_LanguageSetTip(-1, "Readme")
-	$sBtn = GUICtrlCreateButton("Save", 372, 582, 84, 28)
+	$sBtn = GUICtrlCreateButton("Save", 344, 582, 112, 28)
 	$cBtn = GUICtrlCreateButton("Cancel", 464, 582, 84, 28)
 
 	; control events
@@ -3019,6 +3020,7 @@ Func _RemoveSendTo()
 EndFunc
 
 Func _SaveSendTo()
+	If Not $sChanges Then Return True
 	; check for state
 	If $state = 1 Then
 		; running
@@ -4768,7 +4770,11 @@ Func _ThemeDrawButtonItem($hDC, $hItem, $tRect, $iState)
 			DllStructSetData($tText, "Bottom", $iTextTop + $iTextHeight)
 		EndIf
 	EndIf
-	_ThemeDrawText($hDC, $sText, $tText, $iText, 0x811)
+	If $hItem = GUICtrlGetHandle($Button3) Then
+		_ThemeDrawText($hDC, $sText, $tText, $iText, 0x8825) ; centered, single-line, end-ellipsized
+	Else
+		_ThemeDrawText($hDC, $sText, $tText, $iText, 0x811)
+	EndIf
 EndFunc
 
 Func _ThemeDrawCheckItem($hDC, $hItem, $tRect, $iState)
@@ -5376,6 +5382,7 @@ Func _LanguageApplyGUI($hGUI)
 		EndIf
 		GUICtrlSetData($id, _LanguageText($oLanguageControlSources.Item($sKey)))
 	Next
+	If $hGUI = $nGUI Then GUICtrlSetTip($Button3, _LanguageText("Associations"))
 EndFunc
 
 Func _LanguageApplyAll()
