@@ -334,7 +334,7 @@ Click the **gear icon** at the bottom right of the main window (or **Settings** 
 
 | Option | Description | Saved as |
 |---|---|---|
-| **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark (window and title bar, text, inputs, lists, buttons, tray menu, icons). Windows 10 1903 and newer / Windows 11 only; on Windows 7 / 8 the list is switched off (Light). | `theme=system \| light \| dark` |
+| **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark. The app custom-draws buttons, checkboxes and combo boxes on Windows 7–11; title bars, system menus and Windows-owned dialogs may still use the OS theme. | `theme=system \| light \| dark` |
 | **Add associations on start** | The associations of the last active profile are added automatically when FAP is started without command line arguments. | `addassociationonstart=true \| false` |
 | **Remove associations on exit** | The file associations are removed again when FAP is closed (Exit, close button, Windows shutdown). On by default. | `removeonexit=true \| false` |
 | **Check for updates on startup** | Looks for a newer version in the background each time FAP starts (a message only appears when a newer version exists). The tray item **Check for updates** checks at any time (releases: `github.com/ShihabUddinX/FileAssociatorPortable`). | `checkupdateonstartup=true \| false` |
@@ -356,7 +356,7 @@ closetotray=false
 
 **Update from an older version:** the first time this version starts (no `settings.ini` yet) the old settings are taken over automatically: `theme` and `commandline=add_gui` (-> add associations on start + start minimized, and its profile name) from `profile.ini`, the per-profile *remove on close* state, and `DisableUpdateCheck=true` from `FileAssociatorPortable.ini`. The old `commandline` and `theme` lines are then removed from `profile.ini`.
 
-> **Note:** Windows' own message and file dialogs are not themed. Dark buttons, combo boxes and scroll bars need Windows 10 (1903) or newer; on older systems they stay light.
+> **Note:** Windows-owned message and file dialogs, scrollbars, and some system menus are not custom themed.
 
 ---
 
@@ -432,22 +432,18 @@ The executable path still cannot contain environment-variable references. Window
 
 ## Windows versions
 
-FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the minimum; on older Windows the program shows a message and closes). What differs:
+FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the minimum; on older Windows the program shows a message and closes). The app's Light and Dark themes are available throughout that range. Buttons, checkboxes and combo boxes are custom-drawn; OS-owned title bars, scrollbars and menus can still follow Windows.
 
-| Windows | Theme |
-|---|---|
-| 10 (1903 and newer), 11 | **System**, **Light** or **Dark**. The dark Windows styles are used for the buttons, combo boxes, scroll bars, menus and the title bar. A change is applied at once, no restart is needed (also when *System* follows a change of the Windows app theme). |
-| 7, 8 (and 10 before 1903) | Only **Light**: there is no dark mode for the buttons, combo boxes, scroll bars, menus and the title bar. The Theme list in the Settings window is switched off. A Dark / System setting saved in `settings.ini` is kept (not overwritten), so it is used again on a computer with Windows 10 / 11 (the program is portable). |
-
-- The dark Windows styles are called through undocumented functions of Windows 10. They are only used from Windows 10 1903 (build 18362); calling them on older Windows crashes the program. To switch them off on every Windows add `darkmodeapi=false` to the `[settings]` section of `Data\settings\settings.ini` (the Light theme is then always used).
+- **System** follows the Windows app theme where that setting exists; **Light** and **Dark** can be selected directly. Theme changes apply immediately. Windows-specific dark APIs are only called on supported Windows 10 builds and newer; `darkmodeapi=false` disables those OS APIs but keeps FAP's custom-drawn Dark theme.
 
 ## Known issues / notes
 
 - The program was renamed from PortableFileAssociator to FileAssociatorPortable (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. The registry entries now use the prefix `FAP_` (before: `PortableFileAssoc_` / `PFA_`). Entries added by the old version start the old exe and are not found by the new one: remove the associations with the old version first (or **Remove**, then **Add** once with the new exe).
-- Windows' own default app for an extension (Settings > Default apps, e.g. WinRAR for zip) is left alone unless a FAP default association takes over that extension. In that case the key is renamed, not copied, while the associations are active, so the default app is back after Remove. If Windows refuses the rename, the default app is left untouched (the FAP default may then not take effect).
-- Windows 11 shows these (classic) context-menu entries under **Show more options**.
-- **Single file type** relies on the Windows verb setting `MultiSelectModel=Single`. If an entry still appears with several items selected on your Windows version, leave the option unchecked.
-- Message boxes, input boxes and file dialogs are drawn by Windows and do not follow the Dark theme.
+- Windows protects the default app choice for extensions on modern Windows. FAP preserves an existing `UserChoice` instead of removing it; the saved **Default FAP Association** is only used for the system's double-click action when Windows permits it. Change a protected default through Windows **Settings > Default apps**.
+- Windows 11 shows these registry-based context-menu entries under **Show more options**; native modern-menu integration is not implemented.
+- **Single file type** relies on the Windows verb setting `MultiSelectModel=Single`.
+- Mixed file-and-folder selections use the shared `AllFilesystemObjects` verb; FAP dispatches each item to its file or folder command.
+- Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed.
 - Background entries do not appear in virtual folders such as This PC or Control Panel.
 - File extension entries are also written to `SystemFileAssociations\.<ext>\shell`, so they show up even when Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4). Use **Remove File Associations** and **Add File Associations** once after updating.
 - **Run as Admin** shows the Windows confirmation (UAC) every time the entry is used. It is not available for the Recycle Bin.

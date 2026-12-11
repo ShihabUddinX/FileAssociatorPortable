@@ -89,6 +89,10 @@ If $CmdLine[0] > 1 Then
 		_EnvOpen()
 		Exit
 	EndIf
+	If $CmdLine[1] = "mixed_open" Or $CmdLine[1] = "mixed_open_admin" Then
+		_MixedOpen($CmdLine[1] = "mixed_open_admin")
+		Exit
+	EndIf
 	If $CmdLine[1] = "multi_open" Or $CmdLine[1] = "multi_open_admin" Then
 		_MultiOpen($CmdLine[1] = "multi_open_admin")
 		Exit
@@ -156,6 +160,8 @@ Global $hAssocHdr = 0, $hsHdr = 0 ; list view headers (painted by hand in the da
 Global $globalDefChk ; File Types: Global Default FAP Association of the selected association
 Global $globalChk, $globalIcon, $globalIdx, $globalBrowse ; File Types: Global Icon of the selected association
 Global $fThemeSecond = False
+Global $oCustomDraw = 0
+Global $hThemeProc = 0
 Global $fDarkApi = False, $fDwmDark = False ; Windows 10 dark mode APIs (set in _SettingsLoad)
 Global $oGrp = 0, $hGroupHdr = 0 ; group submenus written in this run / group list header
 Global $gmGUI, $hGroupLV, $gmAdd, $gmDel, $gmEdit, $gmClose, $geGUI, $geName, $geIcon, $geIconBrowse, $geIconIdx, $gePreview, $geSave, $geCancel, $sGroupEdit = "", $hGroupBack
@@ -185,6 +191,7 @@ _OSVersion()
 
 GUIRegisterMsg($WM_COMMAND, "_MY_WM_COMMAND")
 GUIRegisterMsg($WM_NOTIFY, "_MY_WM_NOTIFY") ; double-click in the association list = Edit
+GUIRegisterMsg(0x002B, "_MY_WM_DRAWITEM") ; custom-drawn buttons, checkboxes and combo-box items
 GUIRegisterMsg($FAP_WM_SETTINGCHANGE, "_MY_WM_SETTINGCHANGE") ; Windows theme changed (theme: System)
 GUIRegisterMsg($wndMSG, "_MY_CUSTOM_MSG")
 GUIRegisterMsg(0x16, "_MY_WM_ENDSESSION") ; WM_ENDSESSION
@@ -1026,7 +1033,7 @@ Func _InitAllGUIs($guimode = "")
 	$ftypelist = GUICtrlCreateInput("", 70, 12, 80, 22, $ES_READONLY)
 	GUICtrlCreateLabel("Default FAP Association:", 10, 61)
 	$defassoclist = GUICtrlCreateCombo("", 10, 81, 200, 25, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
-	GUICtrlSetTip(-1, "Default FAP association for the selected extension (dbl-click action).")
+	GUICtrlSetTip(-1, "Default FAP association for the selected extension (double-click action). Windows 8 and newer may keep their protected Default app choice; change that in Windows Settings.")
 	$hideext = GUICtrlCreateCheckbox("Hide extension", 160, 8)
 	GUICtrlSetTip(-1, "Prevent this extension from displaying in Explorer.")
 	$copyhost = GUICtrlCreateCheckbox("Copy Host Associations", 160, 28)
@@ -1108,7 +1115,7 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlCreateLabel("Theme:", 20, 22, 60, 20)
 	$stTheme = GUICtrlCreateCombo("", 84, 18, 140, 24, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
 	GUICtrlSetTip(-1, "System follows the Windows app theme.")
-	$aMutedLbl[5][0] = GUICtrlCreateLabel("Dark theme needs Windows 10 (1903) or newer.", 232, 14, 120, 32)
+	$aMutedLbl[5][0] = GUICtrlCreateLabel("Dark controls are custom-drawn on Windows 7 to 11.", 232, 14, 120, 32)
 	$aMutedLbl[5][1] = 0x666666
 	GUICtrlSetFont(-1, 8, 400, 2)
 	GUICtrlSetColor(-1, 0x666666)
@@ -3110,7 +3117,8 @@ Func _WriteFtypeSettings()
 			; untouched unless a FAP default association must take over the double-click action of this extension.
 			Local $bHostDef = ($fCopyhost And ($origdefaultassoc <> "" Or ($origftype <> "" And _RegKeyExists("HKCR\" & $origftype & "\shell\open"))))
 			Local $bFAPdefault = ($defFAPassoc <> "(no default)" And Not ($fHostoverride And $bHostDef))
-			Local $bKeepUC = (Not $bFAPdefault And _RegKeyExists("HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\." & $aExts[$i] & "\UserChoice"))
+			Local $sUserChoiceKey = "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\." & $aExts[$i]
+			Local $bKeepUC = (_RegKeyExists($sUserChoiceKey & "\UserChoice") Or _RegKeyExists($sUserChoiceKey & "\UserChoiceLatest"))
 			; Extensions that already have an entry in Explorer's "New" menu (docx, xlsx, pptx, zip, rar, txt, ...) lose or break that
 			; entry when their file type is replaced by FAP_<ext>: Office entries disappear, others get a wrong icon
 			; or name.  Such an extension is therefore left alone (the context-menu entries are still added, see _FileAssociations)
@@ -3176,7 +3184,8 @@ Func _WriteFtypeSettings()
 			Local $sFE = "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\." & $aExts[$i]
 			Local $fFeDone = True
 			If $bKeepUC Then
-				; keep Windows' default app (UserChoice) as it is: nothing to back up, nothing to restore on remove
+				; Preserve Windows' protected default app choice, even when FAP has a preferred handler.
+				; Windows 8+ requires the user to change UserChoice through Windows Settings.
 			ElseIf _RegKeyExists("HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\." & $aExts[$i]) Then ; key exists
 				; backup
 				If _RegKeyExists($sFE & "\UserChoice") Or _RegKeyExists($sFE & "\UserChoiceLatest") Then
@@ -3379,7 +3388,7 @@ EndFunc
 
 Func _FileAssociations($work)
 	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $command, $bSingle, $j, $icon, $verbKey, $targetClass, $sRaw, $sBase
-	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon, $sRecycleCommand
+	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon, $sRecycleCommand, $sMixedCommand
 	Local $sAssocINI, $sTypesINI, $sSendToINI
 
 	Switch $work
@@ -3433,8 +3442,13 @@ Func _FileAssociations($work)
 				$command = _RegCommandFor($cmdRaw, $bAdmin) ; commands with %%1 get the multi-file launcher
 				$sBase = "HKCU\Software\Classes\"
 				; special targets
-				If $bFiles Then _WriteVerb(_GroupVerbKey($sBase & "*\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, $command, $icon, $bSingle)
-				If $bFolders Then _WriteVerb(_GroupVerbKey($sBase & "Directory\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, _RegCommandFor($cmdFolder, $bAdmin), $icon, $bSingle)
+				If $bFiles And $bFolders Then
+					$sMixedCommand = _RegCommandMixed($cmdRaw, $cmdFolder, $bAdmin)
+					_WriteVerb(_GroupVerbKey($sBase & "AllFilesystemObjects\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, $sMixedCommand, $icon, $bSingle)
+				Else
+					If $bFiles Then _WriteVerb(_GroupVerbKey($sBase & "*\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, $command, $icon, $bSingle)
+					If $bFolders Then _WriteVerb(_GroupVerbKey($sBase & "Directory\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, _RegCommandFor($cmdFolder, $bAdmin), $icon, $bSingle)
+				EndIf
 				If $bDrives Then _WriteVerb(_GroupVerbKey($sBase & "Drive\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, _RegCommandFor($cmdDrive, $bAdmin), $icon, $bSingle)
 				If $bBackground Then _WriteVerb(_GroupVerbKey($sBase & "Directory\Background\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, False), $title, _RegCommandBg($cmdRaw, $bAdmin), $icon)
 				If $bRecycle Then
@@ -3496,6 +3510,8 @@ Func _FileAssociations($work)
 				$mode = _SplitAssociationModes(IniRead($associni, $section[$i], "mode", "")) ; file extensions
 				$title = IniRead($associni, $section[$i], "title", "none")
 				If $section[$i] = "" Or $title = "none" Then ContinueLoop ; if any errors reading INI, goto next section
+				$bFiles = _AssocFlag($section[$i], "files")
+				$bFolders = _AssocFlag($section[$i], "folders")
 				$cmdRaw = ""
 				$sRaw = IniRead($associni, $section[$i], "command", "")
 				If $sRaw <> "" Then $cmdRaw = _GetFullCommand($sRaw)
@@ -3508,8 +3524,15 @@ Func _FileAssociations($work)
 				If $sRaw <> "" Then $cmdFolder = _GetFullCommand($sRaw)
 				If $cmdFolder = "" Then $cmdFolder = $cmdRaw
 				$sBase = "HKCU\Software\Classes\"
-				If _AssocFlag($section[$i], "files") Then _RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
-				If _AssocFlag($section[$i], "folders") Then _RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
+				If $bFiles And $bFolders Then
+					; remove legacy per-class entries as well as the shared mixed-selection verb
+					_RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
+					_RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
+					_RegDeleteItem($sBase & "AllFilesystemObjects\shell", "FAP_" & $section[$i], $sBase & "AllFilesystemObjects")
+				Else
+					If $bFiles Then _RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
+					If $bFolders Then _RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
+				EndIf
 				If _AssocFlag($section[$i], "drives") Then _RegDeleteItem($sBase & "Drive\shell", "FAP_" & $section[$i], $sBase & "Drive")
 				If _AssocFlag($section[$i], "background") Then _RegDeleteItem($sBase & "Directory\Background\shell", "FAP_" & $section[$i], $sBase & "Directory")
 				If _AssocFlag($section[$i], "recycle") Then _
@@ -3553,6 +3576,7 @@ Func _Exit()
 	; reset original listview window procedure and free the callback
 	If $oldWndProc Then _WinAPI_SetWindowLong($hsLV, $GWL_WNDPROC, $oldWndProc)
 	If $pWndProc Then DllCallbackFree($pWndProc)
+	If $hThemeProc Then DllCallbackFree($hThemeProc)
 	_ProfileIconsFree()
 	Exit
 EndFunc
@@ -4076,6 +4100,15 @@ Func _RegCommand($command, $bAdmin = False)
 	Return $sSelf & " " & $sMode & " " & _PAEnvArg() & " " & StringTrimLeft(StringToBinary($command, 4), 2) & ' "%1."'
 EndFunc
 
+Func _RegCommandMixed($sFileCommand, $sFolderCommand, $bAdmin = False)
+	Local $sSelf = '"' & @ScriptFullPath & '"', $sMode = "mixed_open"
+	If Not @Compiled Then $sSelf = '"' & @AutoItExe & '" ' & $sSelf
+	If $bAdmin Then $sMode = "mixed_open_admin"
+	Return $sSelf & " " & $sMode & " " & _PAEnvArg() & " " & _
+			StringTrimLeft(StringToBinary($sFileCommand, 4), 2) & " " & _
+			StringTrimLeft(StringToBinary($sFolderCommand, 4), 2) & ' "%1."'
+EndFunc
+
 Func _RegCommandFor($command, $bAdmin = False)
 	; %%1 -> multi-file launcher, Run as Admin / PortableApps.com values -> per-process launcher
 	If StringInStr($command, "%%1") Then Return _RegCommand($command, $bAdmin)
@@ -4096,6 +4129,41 @@ Func _EnvOpen()
 	Local $sCommand = BinaryToString(Binary("0x" & $CmdLine[3]), 4)
 	If $sCommand = "" Then Return
 	_Launch($sCommand, @WorkingDir)
+EndFunc
+
+Func _MixedOpen($bAdmin = False)
+	If $CmdLine[0] < 5 Then Return
+	_PAEnvApplyHex($CmdLine[2])
+	Local $sFileCommand = BinaryToString(Binary("0x" & $CmdLine[3]), 4)
+	Local $sFolderCommand = BinaryToString(Binary("0x" & $CmdLine[4]), 4)
+	Local $sPath = "", $sTemplate, $sWork = @WorkingDir, $sQ, $i, $iPos
+	For $i = 5 To $CmdLine[0]
+		If $sPath <> "" Then $sPath &= " "
+		$sPath &= $CmdLine[$i]
+	Next
+	$sPath = StringReplace($sPath, '"', "")
+	If StringRight($sPath, 1) = "." Then $sPath = StringTrimRight($sPath, 1)
+	If $sPath = "" Then Return
+
+	$sTemplate = $sFileCommand
+	If FileExists($sPath) And StringInStr(FileGetAttrib($sPath), "D") Then
+		$sTemplate = $sFolderCommand
+		$sWork = $sPath
+	Else
+		$iPos = StringInStr($sPath, "\", 0, -1)
+		If $iPos > 2 Then $sWork = StringLeft($sPath, $iPos)
+	EndIf
+	If $sTemplate = "" Then Return
+	If StringInStr($sTemplate, "%%1") Then
+		_MultiQueueRun($sTemplate, $CmdLine[2], $sPath & @LF, $bAdmin)
+		Return
+	EndIf
+
+	$sQ = $sPath
+	If StringRight($sQ, 1) = "\" Then $sQ &= "\"
+	$sQ = '"' & $sQ & '"'
+	$sTemplate = StringReplace($sTemplate, '"%1"', "%1")
+	_Launch(StringReplace($sTemplate, "%1", $sQ), $sWork, $bAdmin)
 EndFunc
 
 Func _Launch($sCmd, $sWork, $bAdmin = False)
@@ -4210,17 +4278,22 @@ Func _MultiOpen($bAdmin = False)
 	_PAEnvApplyHex($CmdLine[2])
 	Local $sTemplate = BinaryToString(Binary("0x" & $CmdLine[3]), 4)
 	If $sTemplate = "" Or Not StringInStr($sTemplate, "%%1") Then Return
-	Local $sKey = _MultiHash($CmdLine[2] & "|" & $CmdLine[3])
-	Local $sBase = @TempDir & "\FAP_multi_" & $sKey & "_"
-	Local $sMine = $sBase & @AutoItPID
-	Local $i, $sList = "", $sArg, $hFile, $aErr, $iLast, $iCount, $hQuiet, $hTotal, $aPaths
-
+	Local $sList = "", $sArg, $i
 	For $i = 4 To $CmdLine[0]
 		$sArg = $CmdLine[$i]
 		If StringRight($sArg, 1) = "." Then $sArg = StringTrimRight($sArg, 1) ; remove the protective dot
 		If $sArg <> "" Then $sList &= $sArg & @LF
 	Next
 	If $sList = "" Then Return
+	_MultiQueueRun($sTemplate, $CmdLine[2], $sList, $bAdmin)
+EndFunc
+
+Func _MultiQueueRun($sTemplate, $sEnvHex, $sList, $bAdmin = False)
+	Local $sTemplateHex = StringTrimLeft(StringToBinary($sTemplate, 4), 2)
+	Local $sKey = _MultiHash($sEnvHex & "|" & $sTemplateHex)
+	Local $sBase = @TempDir & "\FAP_multi_" & $sKey & "_"
+	Local $sMine = $sBase & @AutoItPID
+	Local $hFile, $aErr, $iLast, $iCount, $hQuiet, $hTotal, $aPaths
 
 	; publish this process' path(s)
 	$hFile = FileOpen($sMine & ".tmp", 2 + 128)
@@ -4370,7 +4443,6 @@ Func _ThemeLoad($sMode = "")
 		$v = RegRead("HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme")
 		If Not @error And $v = 0 Then $fDark = True
 	EndIf
-	If Not $fDarkApi Then $fDark = False ; Windows 7 / 8 (and Windows 10 before 1903): only the Light theme
 	If $fDark Then
 		$iBgCol = 0x202020
 		$iCtrlCol = 0x2B2B2B
@@ -4475,6 +4547,257 @@ Func _ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iRGB)
 	DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aBr[0])
 EndFunc
 
+Func _ThemeDrawRoundRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iFill, $iBorder, $iRadius)
+	Local $aPen = DllCall("gdi32.dll", "handle", "CreatePen", "int", 0, "int", 1, "dword", _BGR($iBorder))
+	Local $aBrush = DllCall("gdi32.dll", "handle", "CreateSolidBrush", "dword", _BGR($iFill))
+	If @error Or Not $aPen[0] Or Not $aBrush[0] Then Return
+	Local $aOldPen = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aPen[0])
+	Local $aOldBrush = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aBrush[0])
+	DllCall("gdi32.dll", "bool", "RoundRect", "handle", $hDC, "int", $iLeft, "int", $iTop, "int", $iRight, _
+			"int", $iBottom, "int", $iRadius, "int", $iRadius)
+	DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aOldPen[0])
+	DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aOldBrush[0])
+	DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aPen[0])
+	DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aBrush[0])
+EndFunc
+
+Func _ThemeWindowText($hWnd)
+	Local $tText = DllStructCreate("wchar[1024]")
+	DllCall("user32.dll", "int", "GetWindowTextW", "hwnd", $hWnd, "ptr", DllStructGetPtr($tText), "int", 1024)
+	Return DllStructGetData($tText, 1)
+EndFunc
+
+Func _ThemeDrawText($hDC, $sText, $tRect, $iColor, $iFlags)
+	DllCall("gdi32.dll", "int", "SetBkMode", "handle", $hDC, "int", 1)
+	DllCall("gdi32.dll", "dword", "SetTextColor", "handle", $hDC, "dword", _BGR($iColor))
+	DllCall("user32.dll", "int", "DrawTextW", "handle", $hDC, "wstr", $sText, "int", -1, "struct*", $tRect, "uint", $iFlags)
+EndFunc
+
+Func _ThemeDrawCheckMark($hDC, $iLeft, $iTop, $iRight, $iBottom, $iColor, $bMixed)
+	Local $aPen = DllCall("gdi32.dll", "handle", "CreatePen", "int", 0, "int", 2, "dword", _BGR($iColor))
+	If @error Or Not $aPen[0] Then Return
+	Local $aOldPen = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aPen[0])
+	If $bMixed Then
+		DllCall("gdi32.dll", "bool", "MoveToEx", "handle", $hDC, "int", $iLeft + 3, "int", Int(($iTop + $iBottom) / 2), "ptr", 0)
+		DllCall("gdi32.dll", "bool", "LineTo", "handle", $hDC, "int", $iRight - 3, "int", Int(($iTop + $iBottom) / 2))
+	Else
+		DllCall("gdi32.dll", "bool", "MoveToEx", "handle", $hDC, "int", $iLeft + 3, "int", $iTop + 7, "ptr", 0)
+		DllCall("gdi32.dll", "bool", "LineTo", "handle", $hDC, "int", $iLeft + 6, "int", $iBottom - 3)
+		DllCall("gdi32.dll", "bool", "LineTo", "handle", $hDC, "int", $iRight - 2, "int", $iTop + 3)
+	EndIf
+	DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aOldPen[0])
+	DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aPen[0])
+EndFunc
+
+Func _ThemeDrawButtonItem($hDC, $hItem, $tRect, $iState)
+	Local $iLeft = DllStructGetData($tRect, "Left"), $iTop = DllStructGetData($tRect, "Top")
+	Local $iRight = DllStructGetData($tRect, "Right"), $iBottom = DllStructGetData($tRect, "Bottom")
+	Local $bDisabled = BitAND($iState, 0x4) <> 0, $bPressed = BitAND($iState, 0x1) <> 0
+	Local $bHot = BitAND($iState, 0x40) <> 0, $iFill = 0xFFFFFF, $iBorder = 0xC8C8C8, $iText = $iTextCol
+	If $fDark Then
+		$iFill = 0x303030
+		$iBorder = 0x555555
+		If $bHot Then $iFill = 0x3A3A3A
+		If $bPressed Then $iFill = 0x454545
+	Else
+		If $bHot Then $iFill = 0xF2F7FC
+		If $bPressed Then $iFill = 0xE2ECF6
+	EndIf
+	If BitAND($iState, 0x20) Then $iBorder = 0x0078D4
+	If $bDisabled Then $iText = 0x808080
+	_ThemeDrawRoundRect($hDC, $iLeft + 1, $iTop + 1, $iRight - 1, $iBottom - 1, $iFill, $iBorder, 8)
+	Local $tText = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllStructSetData($tText, "Left", $iLeft + 8)
+	DllStructSetData($tText, "Top", $iTop + 2)
+	DllStructSetData($tText, "Right", $iRight - 8)
+	DllStructSetData($tText, "Bottom", $iBottom - 2)
+	_ThemeDrawText($hDC, _ThemeWindowText($hItem), $tText, $iText, 0x8825)
+	If BitAND($iState, 0x10) Then
+		Local $tFocus = DllStructCreate("long Left;long Top;long Right;long Bottom")
+		DllStructSetData($tFocus, "Left", $iLeft + 5)
+		DllStructSetData($tFocus, "Top", $iTop + 4)
+		DllStructSetData($tFocus, "Right", $iRight - 5)
+		DllStructSetData($tFocus, "Bottom", $iBottom - 4)
+		DllCall("user32.dll", "bool", "DrawFocusRect", "handle", $hDC, "struct*", $tFocus)
+	EndIf
+EndFunc
+
+Func _ThemeDrawCheckItem($hDC, $hItem, $tRect, $iState)
+	Local $iLeft = DllStructGetData($tRect, "Left"), $iTop = DllStructGetData($tRect, "Top")
+	Local $iRight = DllStructGetData($tRect, "Right"), $iBottom = DllStructGetData($tRect, "Bottom")
+	Local $iSize = 14, $iBoxLeft = $iLeft + 3, $iBoxTop = Int(($iTop + $iBottom - $iSize) / 2)
+	Local $iCheck = 0, $aCheck, $iFill = $iCtrlCol, $iBorder = 0x888888, $iText = $iTextCol
+	$aCheck = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hItem, "uint", 0x00F0, "wparam", 0, "lparam", 0) ; BM_GETCHECK
+	If Not @error Then $iCheck = $aCheck[0]
+	If $iCheck Then
+		$iFill = 0x0078D4
+		$iBorder = 0x0078D4
+	EndIf
+	If BitAND($iState, 0x4) Then $iText = 0x808080
+	_ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iBgCol)
+	_ThemeDrawRoundRect($hDC, $iBoxLeft, $iBoxTop, $iBoxLeft + $iSize, $iBoxTop + $iSize, $iFill, $iBorder, 4)
+	If $iCheck Then _ThemeDrawCheckMark($hDC, $iBoxLeft, $iBoxTop, $iBoxLeft + $iSize, $iBoxTop + $iSize, 0xFFFFFF, $iCheck = 2)
+	Local $tText = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllStructSetData($tText, "Left", $iBoxLeft + $iSize + 8)
+	DllStructSetData($tText, "Top", $iTop)
+	DllStructSetData($tText, "Right", $iRight - 3)
+	DllStructSetData($tText, "Bottom", $iBottom)
+	_ThemeDrawText($hDC, _ThemeWindowText($hItem), $tText, $iText, 0x8824)
+EndFunc
+
+Func _ThemeSubclassControl($hWnd, $id)
+	If Not $hThemeProc Then
+		$hThemeProc = DllCallbackRegister("_ThemeSubclassProc", "lresult", "hwnd;uint;wparam;lparam;uint_ptr;dword_ptr")
+		If @error Then Return SetError(1, 0, False)
+	EndIf
+	Local $a = DllCall("comctl32.dll", "bool", "SetWindowSubclass", "hwnd", $hWnd, "ptr", DllCallbackGetPtr($hThemeProc), _
+			"uint_ptr", $id, "dword_ptr", 0)
+	If @error Or Not $a[0] Then Return SetError(2, 0, False)
+	Return True
+EndFunc
+
+Func _ThemeSubclassProc($hWnd, $uMsg, $wParam, $lParam, $uIdSubclass, $dwRefData)
+	#forceref $dwRefData
+	If $uMsg = 0x000F Then ; WM_PAINT
+		If IsObj($oCustomDraw) And $oCustomDraw.Exists(String($uIdSubclass)) Then
+			Switch $oCustomDraw.Item(String($uIdSubclass))
+				Case "button", "check"
+					_ThemePaintButton($hWnd, $uIdSubclass)
+				Case "combo"
+					_ThemePaintCombo($hWnd)
+			EndSwitch
+		EndIf
+		Return 0
+	EndIf
+	If $uMsg = 0x0014 Then Return 1 ; WM_ERASEBKGND
+	If $uMsg = 0x0082 Then DllCall("comctl32.dll", "bool", "RemoveWindowSubclass", "hwnd", $hWnd, "ptr", DllCallbackGetPtr($hThemeProc), "uint_ptr", $uIdSubclass)
+	Local $a = DllCall("comctl32.dll", "lresult", "DefSubclassProc", "hwnd", $hWnd, "uint", $uMsg, "wparam", $wParam, "lparam", $lParam)
+	If @error Then Return 0
+	Return $a[0]
+EndFunc
+
+Func _ThemePaintButton($hWnd, $id)
+	Local $tPS = DllStructCreate("hwnd hdc;bool fErase;long Left;long Top;long Right;long Bottom;bool fRestore;bool fIncUpdate;byte Reserved[32]")
+	Local $aBegin = DllCall("user32.dll", "handle", "BeginPaint", "hwnd", $hWnd, "struct*", $tPS)
+	If @error Or Not $aBegin[0] Then Return
+	Local $hDC = $aBegin[0], $tRect = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllCall("user32.dll", "bool", "GetClientRect", "hwnd", $hWnd, "struct*", $tRect)
+	Local $sKind = $oCustomDraw.Item(String($id)), $aState, $iState = 0, $aStyle, $aEnabled, $aFocus, $hFont, $aFont, $aOldFont
+	$aState = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x00F2, "wparam", 0, "lparam", 0) ; BM_GETSTATE
+	If Not @error Then
+		If BitAND($aState[0], 0x4) Then $iState = BitOR($iState, 0x1) ; pressed
+		If BitAND($aState[0], 0x200) Then $iState = BitOR($iState, 0x40) ; hot
+	EndIf
+	$aEnabled = DllCall("user32.dll", "bool", "IsWindowEnabled", "hwnd", $hWnd)
+	If @error Or Not $aEnabled[0] Then $iState = BitOR($iState, 0x4)
+	$aFocus = DllCall("user32.dll", "hwnd", "GetFocus")
+	If Not @error And $aFocus[0] = $hWnd Then $iState = BitOR($iState, 0x10)
+	If $sKind = "button" Then
+		$aStyle = DllCall("user32.dll", "long", "GetWindowLongW", "hwnd", $hWnd, "int", -16)
+		If Not @error And BitAND($aStyle[0], 0xF) = 1 Then $iState = BitOR($iState, 0x20) ; default button
+	EndIf
+	$aFont = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x0031, "wparam", 0, "lparam", 0) ; WM_GETFONT
+	If Not @error And $aFont[0] Then
+		$hFont = $aFont[0]
+		$aOldFont = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $hFont)
+	EndIf
+	If $sKind = "button" Then
+		_ThemeDrawButtonItem($hDC, $hWnd, $tRect, $iState)
+	Else
+		_ThemeDrawCheckItem($hDC, $hWnd, $tRect, $iState)
+	EndIf
+	If IsArray($aOldFont) Then DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aOldFont[0])
+	DllCall("user32.dll", "bool", "EndPaint", "hwnd", $hWnd, "struct*", $tPS)
+EndFunc
+
+Func _ThemeDrawComboItem($hDC, $hItem, $iItem, $tRect, $iState)
+	Local $sText = "", $tBuf = DllStructCreate("wchar[1024]")
+	If $iItem < 0 Then
+		Local $aSel = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hItem, "uint", 0x0147, "wparam", 0, "lparam", 0) ; CB_GETCURSEL
+		If Not @error Then $iItem = $aSel[0]
+	EndIf
+	If $iItem >= 0 Then
+		DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hItem, "uint", 0x0148, "wparam", $iItem, "ptr", DllStructGetPtr($tBuf)) ; CB_GETLBTEXT
+		$sText = DllStructGetData($tBuf, 1)
+	EndIf
+	Local $iFill = $iCtrlCol, $iText = $iTextCol
+	If BitAND($iState, 0x1) Then
+		If $fDark Then
+			$iFill = 0x3A3A3A
+		Else
+			$iFill = 0xDCEBFA
+		EndIf
+	EndIf
+	If BitAND($iState, 0x4) Then $iText = 0x808080
+	_ThemeFillRect($hDC, DllStructGetData($tRect, "Left"), DllStructGetData($tRect, "Top"), _
+			DllStructGetData($tRect, "Right"), DllStructGetData($tRect, "Bottom"), $iFill)
+	Local $tText = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllStructSetData($tText, "Left", DllStructGetData($tRect, "Left") + 8)
+	DllStructSetData($tText, "Top", DllStructGetData($tRect, "Top"))
+	DllStructSetData($tText, "Right", DllStructGetData($tRect, "Right") - 4)
+	DllStructSetData($tText, "Bottom", DllStructGetData($tRect, "Bottom"))
+	_ThemeDrawText($hDC, $sText, $tText, $iText, 0x8824)
+EndFunc
+
+Func _ThemePaintCombo($hWnd)
+	Local $tPS = DllStructCreate("hwnd hdc;bool fErase;long Left;long Top;long Right;long Bottom;bool fRestore;bool fIncUpdate;byte Reserved[32]")
+	Local $aBegin = DllCall("user32.dll", "handle", "BeginPaint", "hwnd", $hWnd, "struct*", $tPS)
+	If @error Or Not $aBegin[0] Then Return
+	Local $hDC = $aBegin[0], $tRect = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllCall("user32.dll", "bool", "GetClientRect", "hwnd", $hWnd, "struct*", $tRect)
+	Local $iLeft = DllStructGetData($tRect, "Left"), $iTop = DllStructGetData($tRect, "Top")
+	Local $iRight = DllStructGetData($tRect, "Right"), $iBottom = DllStructGetData($tRect, "Bottom")
+	Local $iArrow = 22, $iBorder = 0x888888, $iText = $iTextCol, $sText = "", $aSel, $tBuf = DllStructCreate("wchar[1024]")
+	Local $aEnabled = DllCall("user32.dll", "bool", "IsWindowEnabled", "hwnd", $hWnd)
+	If $fDark Then $iBorder = 0x555555
+	If @error Or Not $aEnabled[0] Then $iText = 0x808080
+	_ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iCtrlCol)
+	_ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iTop + 1, $iBorder)
+	_ThemeFillRect($hDC, $iLeft, $iBottom - 1, $iRight, $iBottom, $iBorder)
+	_ThemeFillRect($hDC, $iLeft, $iTop, $iLeft + 1, $iBottom, $iBorder)
+	_ThemeFillRect($hDC, $iRight - 1, $iTop, $iRight, $iBottom, $iBorder)
+	$aSel = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x0147, "wparam", 0, "lparam", 0) ; CB_GETCURSEL
+	If Not @error And $aSel[0] >= 0 Then
+		DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x0148, "wparam", $aSel[0], "ptr", DllStructGetPtr($tBuf)) ; CB_GETLBTEXT
+		$sText = DllStructGetData($tBuf, 1)
+	EndIf
+	Local $tText = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllStructSetData($tText, "Left", $iLeft + 7)
+	DllStructSetData($tText, "Top", $iTop + 1)
+	DllStructSetData($tText, "Right", $iRight - $iArrow)
+	DllStructSetData($tText, "Bottom", $iBottom - 1)
+	_ThemeDrawText($hDC, $sText, $tText, $iText, 0x8824)
+	_ThemeFillRect($hDC, $iRight - $iArrow, $iTop + 3, $iRight - $iArrow + 1, $iBottom - 3, $iBorder)
+	DllStructSetData($tText, "Left", $iRight - $iArrow)
+	DllStructSetData($tText, "Right", $iRight)
+	_ThemeDrawText($hDC, "v", $tText, $iText, 0x8825)
+	DllCall("user32.dll", "bool", "EndPaint", "hwnd", $hWnd, "struct*", $tPS)
+EndFunc
+
+Func _MY_WM_DRAWITEM($hWnd, $Msg, $wParam, $lParam)
+	#forceref $hWnd, $Msg, $wParam
+	If Not IsObj($oCustomDraw) Or $lParam = 0 Then Return $GUI_RUNDEFMSG
+	Local $tDI = DllStructCreate("uint CtlType;uint CtlID;int ItemID;uint ItemAction;uint ItemState;hwnd ItemHandle;handle hDC;long Left;long Top;long Right;long Bottom;uint_ptr ItemData", $lParam)
+	Local $sKey = String(DllStructGetData($tDI, "CtlID"))
+	If Not $oCustomDraw.Exists($sKey) Then Return $GUI_RUNDEFMSG
+	Local $sKind = $oCustomDraw.Item($sKey), $hItem = DllStructGetData($tDI, "ItemHandle")
+	Local $hDC = DllStructGetData($tDI, "hDC"), $iState = DllStructGetData($tDI, "ItemState")
+	Local $tRect = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllStructSetData($tRect, "Left", DllStructGetData($tDI, "Left"))
+	DllStructSetData($tRect, "Top", DllStructGetData($tDI, "Top"))
+	DllStructSetData($tRect, "Right", DllStructGetData($tDI, "Right"))
+	DllStructSetData($tRect, "Bottom", DllStructGetData($tDI, "Bottom"))
+	Switch $sKind
+		Case "button"
+			_ThemeDrawButtonItem($hDC, $hItem, $tRect, $iState)
+		Case "check"
+			_ThemeDrawCheckItem($hDC, $hItem, $tRect, $iState)
+		Case "combo"
+			_ThemeDrawComboItem($hDC, $hItem, DllStructGetData($tDI, "ItemID"), $tRect, $iState)
+	EndSwitch
+	Return 1
+EndFunc
+
 Func _ThemeHeaderDraw($hHdr, $lParam)
 	; Dark theme: the themed list view header keeps dark text on the dark background, so every header item is painted here.
 	; (the header sends NM_CUSTOMDRAW, the list view forwards it to its parent window, see _MY_WM_NOTIFY)
@@ -4542,7 +4865,8 @@ Func _ThemeApply($hOnly = 0)
 	; $hOnly = 0: all main GUIs (+ tray/menus, SendTo list, icons); otherwise only the given GUI (e.g. a dialog)
 	Local $aTargets[10] = [$nGUI, $aGUI, $tGUI, $sGUI, $stGUI, $rdGUI, $eGUI, $gmGUI, $geGUI, $teGUI], $iCount = 10
 	Local $sBtn = "", $sEdit = "", $sList = "", $sClassic = ""
-	Local $id, $iMax, $h, $sClass, $iStyle, $iType, $j, $aRet, $bMuted, $iBk, $iVal = 0, $hHdr
+	Local $id, $iMax, $h, $sClass, $iStyle, $iType, $j, $aRet, $bMuted, $iBk, $iVal = 0, $hHdr, $sKey, $sDrawKind
+	If Not IsObj($oCustomDraw) Then $oCustomDraw = ObjCreate("Scripting.Dictionary")
 	If $hOnly Then
 		$aTargets[0] = $hOnly
 		$iCount = 1
@@ -4552,6 +4876,10 @@ Func _ThemeApply($hOnly = 0)
 			$sBtn = "DarkMode_Explorer"
 			$sEdit = "DarkMode_CFD"
 			$sList = "DarkMode_Explorer"
+		Else
+			$sBtn = "classic"
+			$sEdit = "classic"
+			$sList = "classic"
 		EndIf
 		$sClassic = "classic" ; check boxes / group boxes: no visual style, so their text colour can be set
 		$iVal = 1
@@ -4590,14 +4918,43 @@ Func _ThemeApply($hOnly = 0)
 		Switch $sClass
 			Case "Button"
 				$iType = BitAND($iStyle, 0xF)
-				Switch $iType
-					Case 0, 1 ; push button
-						_ThemeSetWT($h, $sBtn)
-					Case 2, 3, 4, 5, 6, 7, 9 ; checkbox, radio, group box
-						_ThemeSetWT($h, $sClassic)
-						GUICtrlSetColor($id, $iTextCol)
-				EndSwitch
+				$sKey = String($id)
+				$sDrawKind = ""
+				If $oCustomDraw.Exists($sKey) Then $sDrawKind = $oCustomDraw.Item($sKey)
+				If $sDrawKind = "" Then
+					Switch $iType
+						Case 0, 1
+							$sDrawKind = "button"
+						Case 2, 3, 4, 5, 6, 9
+							$sDrawKind = "check"
+					EndSwitch
+					If $sDrawKind <> "" Then
+						If _ThemeSubclassControl($h, $id) Then
+							$oCustomDraw.Add($sKey, $sDrawKind)
+						Else
+							$sDrawKind = ""
+						EndIf
+					EndIf
+				EndIf
+				If $sDrawKind <> "" Then
+					_ThemeSetWT($h, "classic")
+					If $sDrawKind = "check" Then GUICtrlSetColor($id, $iTextCol)
+				ElseIf $iType = 7 Then ; group box
+					_ThemeSetWT($h, $sClassic)
+					GUICtrlSetColor($id, $iTextCol)
+				EndIf
 			Case "Edit", "ComboBox"
+				If $sClass = "ComboBox" Then
+					$sKey = String($id)
+					If Not $oCustomDraw.Exists($sKey) Then
+						If _ThemeSubclassControl($h, $id) Then
+							$oCustomDraw.Add($sKey, "combo")
+							_WinAPI_SetWindowLong($h, -16, BitOR($iStyle, 0x210)) ; CBS_OWNERDRAWFIXED | CBS_HASSTRINGS
+							DllCall("user32.dll", "bool", "SetWindowPos", "hwnd", $h, "hwnd", 0, "int", 0, "int", 0, _
+									"int", 0, "int", 0, "uint", 0x37)
+						EndIf
+					EndIf
+				EndIf
 				_ThemeSetWT($h, $sEdit)
 				$iBk = $iCtrlCol
 				If Not $fDark And BitAND($iStyle, 0x800) Then $iBk = $iLightBg ; read-only edit keeps its grey
@@ -4678,7 +5035,7 @@ EndFunc
 Func _SettingsLoad()
 	; The dark mode APIs of Windows 10 / 11 are called by ordinal number (uxtheme.dll 133, 135, 136).  On older Windows these
 	; ordinals are other functions and calling them crashes the program (APPCRASH / BEX), so they are only used from
-	; Windows 10 1903 (build 18362).  settings.ini [settings] darkmodeapi=false switches them off on every Windows (Light theme only).
+	; Windows 10 1903 (build 18362).  darkmodeapi=false disables these OS-specific APIs; custom-drawn controls remain themed.
 	$fDarkApi = (_OSBuildAtLeast(18362) And _SettingGet("darkmodeapi", True))
 	$fDwmDark = (_OSBuildAtLeast(17763) And _SettingGet("darkmodeapi", True)) ; dark title bar
 	$fSetAddStart = _SettingGet("addassociationonstart", False)
@@ -4736,13 +5093,8 @@ Func _SettingsSync()
 	; show the current settings in the Settings window
 	GUICtrlSetData($stTheme, "") ; clear first: GUICtrlSetData adds to the list of a combo
 	GUICtrlSetData($stTheme, "System|Light|Dark", StringUpper(StringLeft(_ThemeModeName(), 1)) & StringTrimLeft(_ThemeModeName(), 1))
-	If $fDarkApi Then
-		GUICtrlSetState($stTheme, $GUI_ENABLE)
-		GUICtrlSetState($aMutedLbl[5][0], $GUI_HIDE)
-	Else ; Windows 7 / 8: no dark theme (the saved choice is kept for a Windows 10 / 11 computer)
-		GUICtrlSetState($stTheme, $GUI_DISABLE)
-		GUICtrlSetState($aMutedLbl[5][0], $GUI_SHOW)
-	EndIf
+	GUICtrlSetState($stTheme, $GUI_ENABLE)
+	GUICtrlSetState($aMutedLbl[5][0], $GUI_SHOW)
 	_AssocSetChk($stAddStart, $fSetAddStart)
 	_AssocSetChk($stRemoveExit, $fSetRemoveExit)
 	_AssocSetChk($stCheckUpd, $fSetCheckUpd)
@@ -4762,7 +5114,7 @@ Func _SettingsSave()
 	_SettingSet("checkupdateonstartup", $fSetCheckUpd)
 	_SettingSet("startminimized", $fSetStartMin)
 	_SettingSet("closetotray", $fSetCloseTray)
-	If $fDarkApi Then IniWrite($settingsini, "settings", "theme", _ThemeModeName()) ; the theme shown at the moment (previewed); not changed on Windows 7 / 8
+	IniWrite($settingsini, "settings", "theme", _ThemeModeName())
 	$onclose = Number($fSetRemoveExit)
 	If _IsChk($stNoSplash) <> _ExeIniFlag("DisableSplash") Then _ExeIniSet("DisableSplash", _IsChk($stNoSplash))
 EndFunc
@@ -5720,12 +6072,11 @@ Func _ReadmeText()
 	$s &= "splash screen option in 'FileAssociatorPortable.ini' next to the exe.  The profile files only keep profile data" & @CRLF
 	$s &= "('Data\settings\profile.ini' has [profile] active=<last used profile>)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Theme = System / Light / Dark (Windows 10 1903 and newer, Windows 11; on Windows 7 / 8 only Light is" & @CRLF
-	$s &= "        available and the list is switched off)." & @CRLF
+	$s &= "Theme = System / Light / Dark (Windows 7 to Windows 11)." & @CRLF
 	$s &= "        System = Follow the Windows app theme (light or dark)." & @CRLF
 	$s &= "        Light  = Always light." & @CRLF
-	$s &= "        Dark   = Always dark.  Window and title bar, text, inputs, lists, buttons, the tray menu and the" & @CRLF
-	$s &= "                 icons (white instead of black) use dark colors." & @CRLF
+	$s &= "        Dark   = Always dark.  Buttons, checkboxes and combo-box items are custom-drawn on Windows 7 to 11;" & @CRLF
+	$s &= "                 title bars, system menus and Windows-owned dialogs may still use the Windows theme." & @CRLF
 	$s &= "        settings.ini:  theme=system | light | dark" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Add associations on start = The associations of the last active profile are added automatically when FAP" & @CRLF
@@ -5766,8 +6117,8 @@ Func _ReadmeText()
 	$s &= "name) from profile.ini, the per-profile 'remove on close' state, and DisableUpdateCheck=true from" & @CRLF
 	$s &= "FileAssociatorPortable.ini.  The old 'commandline' and 'theme' lines are then removed from profile.ini." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "NOTE:  Windows' own message and file dialogs are not themed.  Dark buttons, combo boxes and scroll bars" & @CRLF
-	$s &= "       need Windows 10 (1903) or newer; on older systems they stay light." & @CRLF
+	$s &= "NOTE:  Buttons and checkboxes are custom-drawn, and combo boxes use the app theme, on Windows 7 to 11." & @CRLF
+	$s &= "       Windows-owned message/file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Tray Menu:" & @CRLF
@@ -5856,19 +6207,13 @@ Func _ReadmeText()
 	$s &= "Windows versions:" & @CRLF
 	$s &= "=================" & @CRLF
 	$s &= "FileAssociatorPortable works on Windows 7 to Windows 11 (Windows 7 is the minimum; on older Windows the program" & @CRLF
-	$s &= "shows a message and closes).  What differs:" & @CRLF
+	$s &= "shows a message and closes).  Light and Dark themes are available throughout that range:" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "- Windows 10 1903 and newer, Windows 11:  the Theme (Settings) can be System, Light or Dark.  The dark Windows styles" & @CRLF
-	$s &= "  are used for the buttons, combo boxes, scroll bars, menus and the title bar.  A change of the theme is applied at" & @CRLF
-	$s &= "  once, no restart is needed (also when the theme ""System"" follows a change of the Windows app theme)." & @CRLF
-	$s &= "- Windows 7 / 8 (and Windows 10 before 1903):  there is no dark mode for the buttons, combo boxes, scroll bars, menus and" & @CRLF
-	$s &= "  the title bar, so only the Light theme is available.  The Theme list in the Settings window is switched off.  A" & @CRLF
-	$s &= "  Dark / System setting that is saved in settings.ini is kept (not overwritten), so it is used again on a computer" & @CRLF
-	$s &= "  with Windows 10 / 11 (the program is portable)." & @CRLF
-	$s &= "- The dark Windows styles are called through undocumented functions of Windows 10.  They are only used from" & @CRLF
-	$s &= "  Windows 10 1903 (build 18362); calling them on older Windows crashes the program.  To switch them off on every" & @CRLF
-	$s &= "  Windows add  darkmodeapi=false  to the [settings] section of Data\settings\settings.ini (the Light theme is then" & @CRLF
-	$s &= "  always used)." & @CRLF
+	$s &= "- System follows the Windows app theme where available; Light and Dark can be selected directly.  Buttons," & @CRLF
+	$s &= "  checkboxes and combo-box items are custom-drawn on Windows 7 to 11.  Theme changes apply immediately." & @CRLF
+	$s &= "- Windows-specific dark APIs are only called on supported Windows 10 builds and newer.  The optional" & @CRLF
+	$s &= "  darkmodeapi=false setting disables those OS APIs but keeps FAP's custom-drawn Dark theme." & @CRLF
+	$s &= "- Windows-owned title bars, message/file dialogs, scrollbars and some system menus may still use the Windows theme." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Known Issues / Notes:" & @CRLF
 	$s &= "=====================" & @CRLF
@@ -5881,14 +6226,12 @@ Func _ReadmeText()
 	$s &= "  entries now use the prefix FAP_ (before: PortableFileAssoc_ / PFA_).  Entries added by the old version start" & @CRLF
 	$s &= "  the old exe and are not found by the new one: remove the associations with the old version first (or Remove," & @CRLF
 	$s &= "  then Add once with the new exe)." & @CRLF
-	$s &= "- Windows' own default app for an extension (Settings > Default apps, ie WinRAR for zip) is left alone unless a FAP" & @CRLF
-	$s &= "  default association takes over that extension.  In that case the key is renamed, not copied, while the" & @CRLF
-	$s &= "  associations are active, so the default app is back after Remove.  If Windows refuses the rename, the" & @CRLF
-	$s &= "  default app is left untouched (the FAP default may then not take effect)." & @CRLF
-	$s &= "- Windows 11 shows these (classic) context-menu entries under ""Show more options""." & @CRLF
-	$s &= "- 'Single file type' relies on the Windows verb setting MultiSelectModel=Single.  If an entry still appears" & @CRLF
-	$s &= "  with several items selected on your Windows version, leave the option unchecked." & @CRLF
-	$s &= "- Message boxes, input boxes and file dialogs are drawn by Windows and do not follow the Dark theme." & @CRLF
+	$s &= "- Windows protects extension defaults.  FAP preserves an existing UserChoice; the saved Default FAP Association" & @CRLF
+	$s &= "  is used for double-click only when Windows permits it.  Change protected defaults through Windows Settings > Default apps." & @CRLF
+	$s &= "- Windows 11 shows these registry-based context-menu entries under ""Show more options""; native modern-menu integration is not implemented." & @CRLF
+	$s &= "- 'Single file type' relies on the Windows verb setting MultiSelectModel=Single." & @CRLF
+	$s &= "- Mixed file-and-folder selections use AllFilesystemObjects; FAP dispatches each item to its file or folder command." & @CRLF
+	$s &= "- Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
 	$s &= "- Background entries do not appear in virtual folders such as This PC or Control Panel." & @CRLF
 	$s &= "- File extension entries are also written to SystemFileAssociations\.<ext>\shell, so they show up even when" & @CRLF
 	$s &= "  Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4).  Use" & @CRLF
@@ -5896,7 +6239,8 @@ Func _ReadmeText()
 	$s &= "- ""Run as Admin"" shows the Windows confirmation (UAC) every time the entry is used.  It is not available for" & @CRLF
 	$s &= "  the Recycle Bin." & @CRLF
 	$s &= "- After updating FAP, use Remove File Associations and then Add File Associations once, so the new" & @CRLF
-	$s &= "  commands (%%1, Run as Admin, Folder Command, PortableApps.com environment forwarding) are written to the registry." & @CRLF
+	$s &= "  commands (%%1, Run as Admin, Folder Command, mixed file/folder dispatch, PortableApps.com environment forwarding)" & @CRLF
+	$s &= "  are written to the registry." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:" & @CRLF
