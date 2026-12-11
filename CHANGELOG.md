@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Widen the association editor's Save button for longer translations, and skip SendTo save prompts when no changes were made.
+- Show an ellipsis on the Associations shortcut when its localized label is too long, and display the full translated label as a tooltip.
 - Round the input-field corners on Windows 11 to better match its native visual style.
 - Expand the Main, Settings, Associations, and File Types windows and enlarge/wrap buttons for longer translations.
 - Resize list-view headers to fit the active language, and translate profile-aware window titles.
