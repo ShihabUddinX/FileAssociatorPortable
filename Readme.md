@@ -312,6 +312,8 @@ Settings are stored per profile in `Data\settings\<profile>_assoc.ini`, `_state.
 
 Whether a profile's associations are active is tracked separately for each computer in `Data\Machine\data-<computername>.ini`. This prevents using the portable drive on another computer from making FAP think that the first computer's associations are already active there. On the first run after upgrading, an existing shared state is attributed to the first computer that loads that profile.
 
+When associations are added, FAP also saves that computer's applied association, file-type and SendTo INI files under `Data\Machine\Snapshots\<computername>\`. Removing associations uses those snapshots, so it can remove entries that were later deleted or changed in the shared profile.
+
 | Control | Description |
 |---|---|
 | **Dropdown** | Displays the active profile. Switch profiles by choosing a new one. |
