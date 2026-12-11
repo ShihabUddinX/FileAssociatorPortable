@@ -420,7 +420,13 @@ If FAP is already running, one command line parameter is available:
 |---|---|
 | `exit` | Close the running instance of FAP. File associations are removed based on the setting *Remove associations on exit*. |
 
-> **Internal parameters:** `multi_open` and `bg_open` are used by the context-menu entries created for `%%1` and Background commands. `multi_open_admin` and `bg_open_admin` are the same with **Run as Admin** (elevated start). They are not meant to be started by hand.
+> **Internal parameters:** `multi_open` and `bg_open` are used by context-menu entries created for `%%1`, Background and PortableApps.com environment forwarding. `multi_open_admin` and `bg_open_admin` are the same with **Run as Admin** (elevated start); `env_open` runs Recycle Bin entries with the environment. These are not meant to be started by hand.
+
+### PortableApps.com Platform environment
+
+When FAP is started by the PortableApps.com Platform, it captures its language/locale variables and `PortableApps.comDisableSplash` when associations are added. Context-menu registry commands then use a small FAP launcher: it applies those values to its own process and starts the target app, which inherits them. This is process-local; FAP does not change Windows or user-wide environment settings. The values are captured at Add time.
+
+The executable path still cannot contain environment-variable references. Windows does not pass this environment to elevated apps started with **Run as Admin**, and SendTo shortcuts do not use the launcher.
 
 ---
 
@@ -445,8 +451,8 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 - Background entries do not appear in virtual folders such as This PC or Control Panel.
 - File extension entries are also written to `SystemFileAssociations\.<ext>\shell`, so they show up even when Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4). Use **Remove File Associations** and **Add File Associations** once after updating.
 - **Run as Admin** shows the Windows confirmation (UAC) every time the entry is used. It is not available for the Recycle Bin.
-- After updating FAP, use **Remove File Associations** and then **Add File Associations** once, so the new commands (`%%1`, Run as Admin, Folder Command) are written to the registry.
-- FileAssociator Portable is still unstable, so it cannot yet fully comply with PortableApps.com Platform standards, including synchronized language settings and splash screen disabling.
+- After updating FAP, use **Remove File Associations** and then **Add File Associations** once, so the new commands (`%%1`, Run as Admin, Folder Command, PortableApps.com environment forwarding) are written to the registry.
+- FAP's own splash screen is suppressed when `PortableApps.comDisableSplash=true` is present. Associations added while FAP is running under the PortableApps.com Platform pass its language/locale variables to non-elevated context-menu apps through the process-local launcher. This does not modify system-wide environment settings.
 
 ---
 

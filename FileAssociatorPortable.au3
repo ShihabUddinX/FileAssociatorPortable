@@ -80,6 +80,10 @@ EndIf
 
 ; multi-file launcher: started by Explorer for commands that use %%1 (see "Multi-file launcher" region)
 If $CmdLine[0] > 1 Then
+	If $CmdLine[1] = "env_open" Then
+		_EnvOpen()
+		Exit
+	EndIf
 	If $CmdLine[1] = "multi_open" Or $CmdLine[1] = "multi_open_admin" Then
 		_MultiOpen($CmdLine[1] = "multi_open_admin")
 		Exit
@@ -128,6 +132,12 @@ Global $machineName = StringRegExpReplace(@ComputerName, '[\\/:*?"<>|]', "_")
 If $machineName = "" Then $machineName = "unknown-machine"
 Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
 Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
+Global $sPAEnv = "" ; encoded PortableApps.com environment values captured when associations are added
+Global Const $aPAEnvNames[15] = ["PortableApps.comLanguageCode", "PortableApps.comLocaleCode2", "PortableApps.comLocaleCode3", _
+		"PortableApps.comLocaleglibc", "PortableApps.comLocaleID", "PortableApps.comLocaleWinName", "PortableApps.comLocaleName", _
+		"PortableApps.comLanguageCode_Internal", "PortableApps.comLocaleCode2_Internal", "PortableApps.comLocaleCode3_Internal", _
+		"PortableApps.comLocaleglibc_Internal", "PortableApps.comLocaleID_Internal", "PortableApps.comLocaleWinName_Internal", _
+		"PortableApps.comLocaleName_Internal", "PortableApps.comDisableSplash"]
 Global $state, $iconchange, $rebuild, $onclose, $aMouse
 
 Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button4, $Button6, $Button8
@@ -3256,7 +3266,7 @@ Func _WriteFtypeSettings()
 					Next
 				EndIf
 				; write default command if found
-				If $opencmd <> "" And $opencmd <> "none" Then RegWrite("HKCU\Software\Classes\" & $ftype & "\shell\open\command", "", "REG_SZ", _RegCommand($opencmd))
+				If $opencmd <> "" And $opencmd <> "none" Then RegWrite("HKCU\Software\Classes\" & $ftype & "\shell\open\command", "", "REG_SZ", _RegCommandFor($opencmd))
 			EndIf
 			; write icon
 			Local $failover = False
@@ -3369,7 +3379,7 @@ EndFunc
 
 Func _FileAssociations($work)
 	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $command, $bSingle, $j, $icon, $verbKey, $targetClass, $sRaw, $sBase
-	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon
+	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon, $sRecycleCommand
 	Local $sAssocINI, $sTypesINI, $sSendToINI
 
 	Switch $work
@@ -3379,6 +3389,7 @@ Func _FileAssociations($work)
 			; write state data and set variable
 			If Not _WriteMachineState(1) Then Return
 			$oGrp = 0 ; group submenus are written once per run
+			$sPAEnv = _PAEnvEncode() ; values supplied by the PortableApps.com Platform for child applications
 			$section = _ReadINISections()
 			For $i = 1 To $section[0]
 				If Number(IniRead($associni, $section[$i], "disabled", $GUI_UNCHECKED)) = $GUI_CHECKED Then ContinueLoop ; disabled association
@@ -3426,7 +3437,11 @@ Func _FileAssociations($work)
 				If $bFolders Then _WriteVerb(_GroupVerbKey($sBase & "Directory\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, _RegCommandFor($cmdFolder, $bAdmin), $icon, $bSingle)
 				If $bDrives Then _WriteVerb(_GroupVerbKey($sBase & "Drive\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, $bSingle), $title, _RegCommandFor($cmdDrive, $bAdmin), $icon, $bSingle)
 				If $bBackground Then _WriteVerb(_GroupVerbKey($sBase & "Directory\Background\shell", "FAP_" & $section[$i], $sGroup, $sGroupIcon, False), $title, _RegCommandBg($cmdRaw, $bAdmin), $icon)
-				If $bRecycle Then _WriteVerb(_GroupVerbKey($sBase & "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", $title, $sGroup, $sGroupIcon, False), $title, _RegCommand($cmdRaw), $icon)
+				If $bRecycle Then
+					$sRecycleCommand = _RegCommand($cmdRaw)
+					If $sPAEnv <> "" And Not StringInStr($cmdRaw, "%%1") Then $sRecycleCommand = _RegCommandEnv($cmdRaw)
+					_WriteVerb(_GroupVerbKey($sBase & "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", $title, $sGroup, $sGroupIcon, False), $title, $sRecycleCommand, $icon)
+				EndIf
 				; file extensions
 				For $j = 1 To $mode[0]
 					If $mode[$j] = "" Then ContinueLoop ; no blank extension
@@ -4048,7 +4063,7 @@ EndFunc
 ; A command that contains %%1 receives ALL selected files in ONE run:
 ;     "FastCopy.exe" %%1      ->      FastCopy.exe "file1" "file2" "file3"
 ; Explorer starts one process per selected file, so for such commands the registry entry is a small
-; wrapper:  FAP.exe multi_open <hex command> "%1"
+; wrapper:  FAP.exe multi_open <PortableApps.com values> <hex command> "%1"
 ; The wrapper processes pool their files (temp queue files); the first one starts the real command.
 ; Files are passed in name order (same as Explorer's default sort).
 ;=======================================================================================
@@ -4058,14 +4073,29 @@ Func _RegCommand($command, $bAdmin = False)
 	If Not @Compiled Then $sSelf = '"' & @AutoItExe & '" ' & $sSelf
 	If $bAdmin Then $sMode = "multi_open_admin"
 	; "%1." : the added dot keeps a drive root like E:\ from ending in \" (read as an escaped quote); the launcher removes it again
-	Return $sSelf & " " & $sMode & " " & StringTrimLeft(StringToBinary($command, 4), 2) & ' "%1."'
+	Return $sSelf & " " & $sMode & " " & _PAEnvArg() & " " & StringTrimLeft(StringToBinary($command, 4), 2) & ' "%1."'
 EndFunc
 
 Func _RegCommandFor($command, $bAdmin = False)
-	; %%1 -> multi-file launcher, Run as Admin -> launcher with elevation, otherwise the plain command
+	; %%1 -> multi-file launcher, Run as Admin / PortableApps.com values -> per-process launcher
 	If StringInStr($command, "%%1") Then Return _RegCommand($command, $bAdmin)
 	If $bAdmin Then Return _RegCommandBg($command, True, '"%1."')
+	If $sPAEnv <> "" Then Return _RegCommandBg($command, False, '"%1."')
 	Return $command
+EndFunc
+
+Func _RegCommandEnv($command)
+	Local $sSelf = '"' & @ScriptFullPath & '"'
+	If Not @Compiled Then $sSelf = '"' & @AutoItExe & '" ' & $sSelf
+	Return $sSelf & " env_open " & _PAEnvArg() & " " & StringTrimLeft(StringToBinary($command, 4), 2)
+EndFunc
+
+Func _EnvOpen()
+	If $CmdLine[0] < 3 Then Return
+	_PAEnvApplyHex($CmdLine[2])
+	Local $sCommand = BinaryToString(Binary("0x" & $CmdLine[3]), 4)
+	If $sCommand = "" Then Return
+	_Launch($sCommand, @WorkingDir)
 EndFunc
 
 Func _Launch($sCmd, $sWork, $bAdmin = False)
@@ -4175,15 +4205,17 @@ Func _MultiRun($sTemplate, $aPaths, $bAdmin = False)
 EndFunc
 
 Func _MultiOpen($bAdmin = False)
-	; $CmdLine: [1] = "multi_open", [2] = hex encoded command template, [3...] = selected path(s) + "."
-	Local $sTemplate = BinaryToString(Binary("0x" & $CmdLine[2]), 4)
+	; $CmdLine: [1] = "multi_open", [2] = PortableApps.com values, [3] = hex command template, [4...] = paths + "."
+	If $CmdLine[0] < 4 Then Return
+	_PAEnvApplyHex($CmdLine[2])
+	Local $sTemplate = BinaryToString(Binary("0x" & $CmdLine[3]), 4)
 	If $sTemplate = "" Or Not StringInStr($sTemplate, "%%1") Then Return
-	Local $sKey = _MultiHash($CmdLine[2])
+	Local $sKey = _MultiHash($CmdLine[2] & "|" & $CmdLine[3])
 	Local $sBase = @TempDir & "\FAP_multi_" & $sKey & "_"
 	Local $sMine = $sBase & @AutoItPID
 	Local $i, $sList = "", $sArg, $hFile, $aErr, $iLast, $iCount, $hQuiet, $hTotal, $aPaths
 
-	For $i = 3 To $CmdLine[0]
+	For $i = 4 To $CmdLine[0]
 		$sArg = $CmdLine[$i]
 		If StringRight($sArg, 1) = "." Then $sArg = StringTrimRight($sArg, 1) ; remove the protective dot
 		If $sArg <> "" Then $sList &= $sArg & @LF
@@ -4228,7 +4260,7 @@ EndFunc
 ;=======================================================================================
 ; "background" = empty space of a folder window / the desktop (like "Open Terminal here").
 ; The command gets the current folder through %V, e.g.   "wt.exe" -d "%V"   or   cmd.exe /k cd /d "%V"
-; Registry entry:  FAP.exe bg_open <hex command> "%V."   (the added dot keeps a drive root like C:\ from
+; Registry entry:  FAP.exe bg_open <PortableApps.com values> <hex command> "%V."   (the added dot keeps a drive root like C:\ from
 ; ending in \" which most programs read as an escaped quote). The launcher removes the dot again,
 ; starts the command in that folder and passes the path safely quoted (C:\ becomes "C:\\").
 ;=======================================================================================
@@ -4236,15 +4268,17 @@ Func _RegCommandBg($command, $bAdmin = False, $sArg = '"%V."')
 	Local $sSelf = '"' & @ScriptFullPath & '"', $sMode = "bg_open"
 	If Not @Compiled Then $sSelf = '"' & @AutoItExe & '" ' & $sSelf
 	If $bAdmin Then $sMode = "bg_open_admin"
-	Return $sSelf & " " & $sMode & " " & StringTrimLeft(StringToBinary($command, 4), 2) & " " & $sArg
+	Return $sSelf & " " & $sMode & " " & _PAEnvArg() & " " & StringTrimLeft(StringToBinary($command, 4), 2) & " " & $sArg
 EndFunc
 
 Func _BgOpen($bAdmin = False)
-	; $CmdLine: [1] = "bg_open", [2] = hex encoded command template, [3...] = path + "."
-	Local $sTemplate = BinaryToString(Binary("0x" & $CmdLine[2]), 4)
+	; $CmdLine: [1] = "bg_open", [2] = PortableApps.com values, [3] = hex command template, [4...] = path + "."
+	If $CmdLine[0] < 4 Then Return
+	_PAEnvApplyHex($CmdLine[2])
+	Local $sTemplate = BinaryToString(Binary("0x" & $CmdLine[3]), 4)
 	Local $sPath = "", $sWork = @WorkingDir, $sQ, $i, $iP
 	If $sTemplate = "" Then Return
-	For $i = 3 To $CmdLine[0] ; join, in case the path was split at spaces
+	For $i = 4 To $CmdLine[0] ; join, in case the path was split at spaces
 		If $sPath <> "" Then $sPath &= " "
 		$sPath &= $CmdLine[$i]
 	Next
@@ -4270,6 +4304,32 @@ Func _BgOpen($bAdmin = False)
 	$sTemplate = StringReplace($sTemplate, "%%1", "%V")
 	$sTemplate = StringReplace($sTemplate, "%1", "%V")
 	_Launch(StringReplace($sTemplate, "%V", $sQ), $sWork, $bAdmin)
+EndFunc
+
+Func _PAEnvEncode()
+	Local $i, $s = "", $v, $bAny = False
+	For $i = 0 To UBound($aPAEnvNames) - 1
+		$v = EnvGet($aPAEnvNames[$i])
+		If $v <> "" Then $bAny = True
+		If $i > 0 Then $s &= "|"
+		$s &= StringReplace($v, "|", " ")
+	Next
+	If Not $bAny Then Return ""
+	Return StringTrimLeft(StringToBinary($s, 4), 2)
+EndFunc
+
+Func _PAEnvArg()
+	If $sPAEnv = "" Then Return "-"
+	Return $sPAEnv
+EndFunc
+
+Func _PAEnvApplyHex($sHex)
+	If $sHex = "" Or $sHex = "-" Then Return
+	Local $a = StringSplit(BinaryToString(Binary("0x" & $sHex), 4), "|", 2), $i
+	If Not IsArray($a) Then Return
+	For $i = 0 To UBound($a) - 1
+		If $i < UBound($aPAEnvNames) And $a[$i] <> "" Then EnvSet($aPAEnvNames[$i], $a[$i])
+	Next
 EndFunc
 #EndRegion Background launcher (%V)
 
@@ -4970,6 +5030,7 @@ EndFunc
 #EndRegion Update checker
 
 Func _SplashDisabledByINI()
+	If StringLower(EnvGet("PortableApps.comDisableSplash")) = "true" Then Return True
 	Return _ExeIniFlag("DisableSplash")
 EndFunc
 
@@ -5777,9 +5838,19 @@ Func _ReadmeText()
 	$s &= "exit = Close the running instance of FAP.  File associations are removed based on the setting" & @CRLF
 	$s &= "       'Remove associations on exit'." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Internal parameters:  multi_open and bg_open are used by the context-menu entries created for %%1 and" & @CRLF
-	$s &= "Background commands.  multi_open_admin and bg_open_admin are the same with ""Run as Admin"" (elevated start)." & @CRLF
-	$s &= "They are not meant to be started by hand." & @CRLF
+	$s &= "Internal parameters:  multi_open and bg_open are used by context-menu entries created for %%1, Background" & @CRLF
+	$s &= "and PortableApps.com environment forwarding.  multi_open_admin and bg_open_admin are the same with ""Run as Admin""" & @CRLF
+	$s &= "(elevated start); env_open runs Recycle Bin entries with the environment.  These are not meant to be started by hand." & @CRLF
+	$s &= "" & @CRLF
+	$s &= "" & @CRLF
+	$s &= "PortableApps.com Platform environment:" & @CRLF
+	$s &= "======================================" & @CRLF
+	$s &= "When FAP is started by the PortableApps.com Platform it captures its language / locale variables and" & @CRLF
+	$s &= "PortableApps.comDisableSplash when associations are added.  Context-menu registry commands then use a small" & @CRLF
+	$s &= "FAP launcher: it applies those values to its own process and starts the target app, which inherits them.  This" & @CRLF
+	$s &= "is process-local; FAP does not change Windows or user-wide environment settings.  Values are captured at Add time." & @CRLF
+	$s &= "The executable path still cannot contain environment-variable references.  Windows does not pass this environment" & @CRLF
+	$s &= "to elevated apps started with ""Run as Admin"", and SendTo shortcuts do not use the launcher." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Windows versions:" & @CRLF
@@ -5801,6 +5872,9 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "Known Issues / Notes:" & @CRLF
 	$s &= "=====================" & @CRLF
+	$s &= "- FAP's own splash screen is suppressed when PortableApps.comDisableSplash=true is present.  Associations added while" & @CRLF
+	$s &= "  FAP is running under the PortableApps.com Platform pass its language / locale variables to non-elevated" & @CRLF
+	$s &= "  context-menu apps through the process-local launcher.  This does not modify system-wide environment settings." & @CRLF
 	$s &= "- The program was renamed from PortableFileAssociator to FileAssociatorPortable (short name FAP).  The old" & @CRLF
 	$s &= "  PortableFileAssociator.ini (DisableSplash / DisableUpdateCheck) is copied to FileAssociatorPortable.ini" & @CRLF
 	$s &= "  automatically; Data\settings and the INI files keep their names, so profiles keep working.  The registry" & @CRLF
@@ -5822,7 +5896,7 @@ Func _ReadmeText()
 	$s &= "- ""Run as Admin"" shows the Windows confirmation (UAC) every time the entry is used.  It is not available for" & @CRLF
 	$s &= "  the Recycle Bin." & @CRLF
 	$s &= "- After updating FAP, use Remove File Associations and then Add File Associations once, so the new" & @CRLF
-	$s &= "  commands (%%1, Run as Admin, Folder Command) are written to the registry." & @CRLF
+	$s &= "  commands (%%1, Run as Admin, Folder Command, PortableApps.com environment forwarding) are written to the registry." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:" & @CRLF
