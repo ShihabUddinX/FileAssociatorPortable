@@ -156,7 +156,9 @@ Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSe
 Global $sLanguageCode = "en_US", $sLanguageBeforeSettings = "en_US", $sLanguageName = "English (United States)"
 Global $oLanguageStrings = 0, $oLanguageControlSources = 0, $oLanguageWindowSources = 0
 Global $aLanguageCodes[1], $iLanguageCount = 0
-Global $languageDir = ""
+Global $languageDir = "", $sEmbeddedLanguageFile = "", $fPortableAppsLocale = False
+; Localeglibc values from the PortableApps language table; language packs are still enumerated from disk.
+Global Const $sSupportedLocaleGlibc = "|af|am|ar|be|bg|bn|bs|ca|co|cs|cy|da|de|el|en_GB|en_US|eo|es|es_MX|et|eu|fa|fi|fil|fr|ga|gd|gl|he|hi|hr|hu|hy|id|ig|is|it|ja|ka|km|ko|ku|lb|lt|lv|mg|mk|mn|mr|ms|my|nb|nl|pa|pl|ps|pt|pt_BR|ro|ru|sk|sl|sq|sr|sr@latin|st|su|sv|sw|ta|th|tr|tt|tw|ug|uk|ur|uz|vi|yo|zh_CN|zh_TW|zu|"
 Global $aMutedLbl[6][3] ; muted labels: [n][0] = ctrl id, [n][1] = light colour, [n][2] = dark colour
 Global Const $aProfIconNames[5] = ["New_Profile", "Clone_Profile", "Rename_Profile", "Remove_Profile", "Settings"]
 Global $refreshnow, $trayexit, $traysettings, $trayupdate
@@ -4406,6 +4408,7 @@ Func _PAEnvEncode()
 	Local $i, $s = "", $v, $bAny = False
 	For $i = 0 To UBound($aPAEnvNames) - 1
 		$v = EnvGet($aPAEnvNames[$i])
+		If $aPAEnvNames[$i] = "PortableApps.comLocaleglibc" And $v <> "" And Not _LanguageLocaleSupported($v) Then $v = $sLanguageCode
 		If $v <> "" Then $bAny = True
 		If $i > 0 Then $s &= "|"
 		$s &= StringReplace($v, "|", " ")
@@ -4424,7 +4427,12 @@ Func _PAEnvApplyHex($sHex)
 	Local $a = StringSplit(BinaryToString(Binary("0x" & $sHex), 4), "|", 2), $i
 	If Not IsArray($a) Then Return
 	For $i = 0 To UBound($a) - 1
-		If $i < UBound($aPAEnvNames) And $a[$i] <> "" Then EnvSet($aPAEnvNames[$i], $a[$i])
+		If $i >= UBound($aPAEnvNames) Or $a[$i] = "" Then ContinueLoop
+		If $aPAEnvNames[$i] = "PortableApps.comLocaleglibc" And Not _LanguageLocaleSupported($a[$i]) Then
+			EnvSet($aPAEnvNames[$i], "en_US")
+		Else
+			EnvSet($aPAEnvNames[$i], $a[$i])
+		EndIf
 	Next
 EndFunc
 #EndRegion Background launcher (%V)
@@ -4709,20 +4717,14 @@ Func _ThemeDrawButtonItem($hDC, $hItem, $tRect, $iState)
 	If BitAND($iState, 0x20) Then $iBorder = 0x0078D4
 	If $bDisabled Then $iText = 0x808080
 	_ThemeDrawRoundRect($hDC, $iLeft + 1, $iTop + 1, $iRight - 1, $iBottom - 1, $iFill, $iBorder, 8)
+	If BitAND($iState, 0x10) Then _
+			_ThemeDrawRoundRect($hDC, $iLeft + 5, $iTop + 4, $iRight - 5, $iBottom - 4, $iFill, 0x0078D4, 6)
 	Local $tText = DllStructCreate("long Left;long Top;long Right;long Bottom")
 	DllStructSetData($tText, "Left", $iLeft + 8)
 	DllStructSetData($tText, "Top", $iTop + 2)
 	DllStructSetData($tText, "Right", $iRight - 8)
 	DllStructSetData($tText, "Bottom", $iBottom - 2)
 	_ThemeDrawText($hDC, _ThemeWindowText($hItem), $tText, $iText, 0x8825)
-	If BitAND($iState, 0x10) Then
-		Local $tFocus = DllStructCreate("long Left;long Top;long Right;long Bottom")
-		DllStructSetData($tFocus, "Left", $iLeft + 5)
-		DllStructSetData($tFocus, "Top", $iTop + 4)
-		DllStructSetData($tFocus, "Right", $iRight - 5)
-		DllStructSetData($tFocus, "Bottom", $iBottom - 4)
-		DllCall("user32.dll", "bool", "DrawFocusRect", "handle", $hDC, "struct*", $tFocus)
-	EndIf
 EndFunc
 
 Func _ThemeDrawCheckItem($hDC, $hItem, $tRect, $iState)
@@ -5138,8 +5140,18 @@ Func _SettingSet($sKey, $bOn)
 EndFunc
 
 Func _LanguageInitialize()
-	$languageDir = @ScriptDir & "\App\Languages"
+	If @Compiled Then
+		$languageDir = @ScriptDir & "\App\Languages"
+	Else
+		FileChangeDir(@ScriptDir)
+		$languageDir = @ScriptDir & "\Languages"
+	EndIf
 	If StringLower(StringRight(@ScriptDir, 4)) = "\app" Then $languageDir = @ScriptDir & "\Languages"
+	Local $sEmbeddedDir = @TempDir & "\FileAssociatorPortable"
+	If Not FileExists($sEmbeddedDir) Then DirCreate($sEmbeddedDir)
+	$sEmbeddedLanguageFile = $sEmbeddedDir & "\en_US.ini"
+	If Not FileInstall("Languages\en_US.ini", $sEmbeddedLanguageFile, 1) Then _
+			_LanguageMsgBox(48, "Language", "Could not extract the built-in en_US.ini language file.")
 	$oLanguageControlSources = ObjCreate("Scripting.Dictionary")
 	$oLanguageWindowSources = ObjCreate("Scripting.Dictionary")
 	If Not IsObj($oLanguageControlSources) Or Not IsObj($oLanguageWindowSources) Then
@@ -5148,6 +5160,9 @@ Func _LanguageInitialize()
 		Return False
 	EndIf
 	_LanguageEnumerate()
+	Local $sPlatformLocale = EnvGet("PortableApps.comLocaleglibc")
+	$fPortableAppsLocale = ($sPlatformLocale <> "")
+	If _LanguageLocaleSupported($sPlatformLocale) Then $sLanguageCode = $sPlatformLocale
 	If Not _LanguageLoad($sLanguageCode) Then
 		Local $sRequested = $sLanguageCode
 		If Not _LanguageLoad("en_US") Then
@@ -5159,32 +5174,45 @@ Func _LanguageInitialize()
 			_LanguageMsgBox(48, "Language", "Could not load language '" & $sRequested & "'. English (United States) is being used.")
 		EndIf
 	EndIf
-	If $iLanguageCount = 0 Then _LanguageMsgBox(48, "Language", "No language files were found in App\Languages. English source text will be used.")
+	_LanguageSyncPortableAppsLocale()
 	Return True
 EndFunc
 
+Func _LanguageLocaleSupported($sCode)
+	Return StringInStr($sSupportedLocaleGlibc, "|" & $sCode & "|", 1) > 0
+EndFunc
+
+Func _LanguageFilePath($sCode)
+	If $sCode = "en_US" Then Return $sEmbeddedLanguageFile
+	Return $languageDir & "\" & $sCode & ".ini"
+EndFunc
+
 Func _LanguageEnumerate()
-	$iLanguageCount = 0
+	$iLanguageCount = 1
 	ReDim $aLanguageCodes[1]
-	If Not FileExists($languageDir) Then Return False
+	$aLanguageCodes[0] = "en_US"
+	If Not FileExists($languageDir) Then Return True
 	Local $hSearch = FileFindFirstFile($languageDir & "\*.ini")
-	If $hSearch = -1 Then Return False
+	If $hSearch = -1 Then Return True
 	While 1
 		Local $sFile = FileFindNextFile($hSearch)
 		If @error Then ExitLoop
-		If StringRegExp($sFile, "^[a-z]{2}_[A-Z]{2}\.ini$") And Not StringInStr(FileGetAttrib($languageDir & "\" & $sFile), "D") Then
+		Local $sCode = StringTrimRight($sFile, 4)
+		Local $sAttributes = FileGetAttrib($languageDir & "\" & $sFile)
+		If @error Then ContinueLoop
+		If $sCode <> "en_US" And _LanguageLocaleSupported($sCode) And Not StringInStr($sAttributes, "D") Then
 			ReDim $aLanguageCodes[$iLanguageCount + 1]
-			$aLanguageCodes[$iLanguageCount] = StringTrimRight($sFile, 4)
+			$aLanguageCodes[$iLanguageCount] = $sCode
 			$iLanguageCount += 1
 		EndIf
 	WEnd
 	FileClose($hSearch)
-	Return ($iLanguageCount > 0)
+	Return True
 EndFunc
 
 Func _LanguageLoad($sCode)
-	If Not StringRegExp($sCode, "^[a-z]{2}_[A-Z]{2}$") Then Return SetError(1, 0, False)
-	Local $sFile = $languageDir & "\" & $sCode & ".ini"
+	If Not _LanguageLocaleSupported($sCode) Then Return SetError(1, 0, False)
+	Local $sFile = _LanguageFilePath($sCode)
 	If Not FileExists($sFile) Then Return SetError(2, 0, False)
 	Local $aStrings = IniReadSection($sFile, "Strings")
 	If @error Or Not IsArray($aStrings) Then Return SetError(3, 0, False)
@@ -5258,11 +5286,19 @@ Func _LanguageApplyAll()
 	For $i = 0 To UBound($aWindows) - 1
 		_LanguageApplyGUI($aWindows[$i])
 	Next
+	_LanguageSyncPortableAppsLocale()
 	_LanguageUpdateListViewHeaders()
 	If $hAssocLV Then _RefreshAssocGUI()
 	_LanguageUpdateCombos()
 	_LanguageApplyTray()
 	_LanguageUpdateTrayTip()
+EndFunc
+
+Func _LanguageSyncPortableAppsLocale()
+	If Not $fPortableAppsLocale Then Return True
+	If Not _LanguageLocaleSupported($sLanguageCode) Then Return False
+	EnvSet("PortableApps.comLocaleglibc", $sLanguageCode)
+	Return True
 EndFunc
 
 Func _LanguageUpdateListViewHeaders()
@@ -5300,7 +5336,7 @@ Func _LanguagePopulateCombo()
 	Local $sList = "", $sSelected = "", $sName, $sCode
 	For $i = 0 To $iLanguageCount - 1
 		$sCode = $aLanguageCodes[$i]
-		$sName = IniRead($languageDir & "\" & $sCode & ".ini", "Language", "Name", $sCode)
+		$sName = IniRead(_LanguageFilePath($sCode), "Language", "Name", $sCode)
 		$sName = StringReplace($sName, "|", "/")
 		$sName &= " (" & $sCode & ")"
 		If $sList <> "" Then $sList &= "|"
@@ -6407,10 +6443,10 @@ Func _ReadmeText()
 	$s &= "                 title bars, system menus and Windows-owned dialogs may still use the Windows theme." & @CRLF
 	$s &= "        settings.ini:  theme=system | light | dark" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Language = Selects a language file from App\Languages.  The language change is previewed immediately." & @CRLF
-	$s &= "        Only files named xx_YY.ini are listed (for example en_US.ini and pt_BR.ini)." & @CRLF
-	$s &= "        en_US.ini is the default template.  The selected code is saved in settings.ini as language=en_US." & @CRLF
-	$s &= "        Translate values in [Strings] but keep the English keys unchanged.  Missing translations use English." & @CRLF
+	$s &= "Language = Selects a supported Localeglibc language pack.  PortableApps.comLocaleglibc is read at startup." & @CRLF
+	$s &= "        Source packs live in the repository Languages folder; compiled apps load extra packs from App\Languages." & @CRLF
+	$s &= "        Languages\en_US.ini is embedded as the default.  Pack filenames match Localeglibc values, e.g. fr.ini or sr@latin.ini." & @CRLF
+	$s &= "        The selected code is saved in settings.ini.  Missing packs or translations use embedded English." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Add associations on start = The associations of the last active profile are added automatically when FAP" & @CRLF
 	$s &= "        is started without command line arguments." & @CRLF

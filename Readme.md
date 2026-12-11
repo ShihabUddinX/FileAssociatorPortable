@@ -334,7 +334,7 @@ Click the **gear icon** at the bottom right of the main window (or **Settings** 
 
 | Option | Description | Saved as |
 |---|---|---|
-| **Language** | Selects a language file from `App\Languages`. The language change is previewed immediately. | `language=en_US` (language code) |
+| **Language** | Selects a supported `Localeglibc` language pack. A valid `PortableApps.comLocaleglibc` value takes precedence at startup; the choice is previewed immediately. | `language=en_US` (locale code) |
 | **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark. The app custom-draws buttons, checkboxes and combo boxes on Windows 7–11; title bars, system menus and Windows-owned dialogs may still use the OS theme. | `theme=system \| light \| dark` |
 | **Add associations on start** | The associations of the last active profile are added automatically when FAP is started without command line arguments. | `addassociationonstart=true \| false` |
 | **Remove associations on exit** | The file associations are removed again when FAP is closed (Exit, close button, Windows shutdown). On by default. | `removeonexit=true \| false` |
@@ -362,9 +362,13 @@ language=en_US
 
 ### Language files
 
-Language packs are loaded only from `App\Languages`, and only filenames matching `xx_YY.ini` (for example `en_US.ini` or `pt_BR.ini`) are listed. `en_US.ini` ships as the default. The selected code is saved in `Data\settings\settings.ini`; that settings file is not treated as a language pack. Missing translations fall back to the English source text.
+Language source files live in the repository's `Languages` folder. `Languages\en_US.ini` is embedded in the executable as the built-in default; it does not need to be shipped beside the app. A compiled app discovers additional language packs in `App\Languages` (or `Languages` when the executable itself is inside `App`). When running the `.au3` source directly, it discovers packs in the repository's `Languages` folder. Package additional packs in `App\Languages`.
 
-Use `App\Languages\en_US.ini` as the template. Copy it to a new language-code filename, change `[Language] Name`, then translate the values in `[Strings]`. Each key is the exact English text used by the app; do not rename keys. Non-language INI files and files with other names are ignored.
+Language filenames use the exact `Localeglibc` value from the PortableApps language table followed by `.ini`, such as `fr.ini`, `pt_BR.ini`, or `sr@latin.ini`. All 83 `Localeglibc` values from that table are recognized; a pack appears in the language list only when its matching file is present. `en_US` is always available from the embedded default. The selected code is saved in `Data\settings\settings.ini`; missing translations fall back to English source text.
+
+Use `Languages\en_US.ini` as the template. Copy it to a supported locale filename, change `[Language] Name`, then translate the values in `[Strings]`. Each key is the exact English text used by the app; do not rename keys. Other INI files and unsupported filenames are ignored.
+
+At startup, a non-empty `PortableApps.comLocaleglibc` value is validated against the supported table values and selects the matching installed pack; if that pack is unavailable, the app uses embedded `en_US`. When PortableApps supplies the variable, the app normalizes it to the active supported locale in its own process so association-launched applications inherit it without changing the system-wide environment.
 
 ```ini
 [Language]
