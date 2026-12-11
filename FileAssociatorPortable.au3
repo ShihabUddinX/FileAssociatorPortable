@@ -8,8 +8,8 @@
 #AutoIt3Wrapper_Res_Description=FileAssociator Portable
 #AutoIt3Wrapper_Res_ProductName=FileAssociator Portable
 #AutoIt3Wrapper_Res_CompanyName=ShihabUddinX
-#AutoIt3Wrapper_Res_Fileversion=3.0.0.8
-#AutoIt3Wrapper_Res_ProductVersion=3.0.0.8
+#AutoIt3Wrapper_Res_Fileversion=3.0.1.0
+#AutoIt3Wrapper_Res_ProductVersion=3.0.1.0
 #AutoIt3Wrapper_Res_LegalCopyright=Copyright (c) ShihabUddinX. Original work by Erik Pilsits
 #AutoIt3Wrapper_Res_LegalTrademarks=ShihabUddinX
 #AutoIt3Wrapper_Res_Field=Owner|ShihabUddinX
@@ -23,8 +23,8 @@
 #Obfuscator_Parameters=/sf=1 /sv=1 /om /cs=0 /cn=0
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 ; File properties (Details tab of the exe).  The #pragma lines work with Aut2Exe too, the AutoIt3Wrapper lines above only with SciTE4AutoIt.
-#pragma compile(FileVersion, 3.0.0.8)
-#pragma compile(ProductVersion, 3.0.0.8)
+#pragma compile(FileVersion, 3.0.1.0)
+#pragma compile(ProductVersion, 3.0.1.0)
 #pragma compile(FileDescription, FileAssociator Portable)
 #pragma compile(ProductName, FileAssociator Portable)
 #pragma compile(InternalName, FileAssociatorPortable)
@@ -63,7 +63,7 @@ Opt("TrayOnEventMode", 1) ; enable tray events
 Opt("MustDeclareVars", 1) ; must declare variables before use
 Opt("WinTitleMatchMode", 3) ; exact title match
 
-Global Const $version = "3.0.0.8"
+Global Const $version = "3.0.1.0"
 ; update checker (see "Update checker" region)
 Global Const $UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ShihabUddinX/FileAssociatorPortable/main/.github/version.pfa"
 Global Const $UPDATE_RELEASE_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/"
@@ -124,11 +124,9 @@ If $iRunning <> 0 Then
 		EndSwitch
 	EndIf
 	If $iForward <> -1 Then
-		Local $hRunning = WinGetHandle("[TITLE:FileAssociator Portable; CLASS:AutoIt v3 GUI]") ; (an Explorer window of this folder has the same title)
-		If $hRunning Then
-			DllCall("user32.dll", "bool", "AllowSetForegroundWindow", "dword", -1) ; ASFW_ANY: the running program may come to the front
-			_SendMessage($hRunning, $wndMSG, $iForward, 0)
-		EndIf
+		DllCall("user32.dll", "bool", "AllowSetForegroundWindow", "dword", -1) ; ASFW_ANY: the running program may come to the front
+		DllCall("user32.dll", "lresult", "SendMessageTimeoutW", "hwnd", 0xFFFF, "uint", $wndMSG, "wparam", $iForward, _
+				"lparam", 0, "uint", 2, "uint", 1000, "dword_ptr*", 0) ; HWND_BROADCAST; title may be localized
 	EndIf
 	Exit
 EndIf
@@ -769,7 +767,7 @@ Func _InitAllGUIs($guimode = "")
 	GUISetState()
 #Region	===== main GUI & tray
 	; Main window: wider layout with clearer grouping and more comfortable spacing.
-	$nGUI = GUICreate("FileAssociator Portable", 310, 545, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
+	$nGUI = GUICreate(_LanguageText("FileAssociatorPortable"), 310, 545, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
 	_AppGUIFont($nGUI)
 	DllCall("user32.dll", "bool", "ChangeWindowMessageFilterEx", "hwnd", $nGUI, "uint", $wndMSG, "dword", 1, "ptr", 0) ; MSGFLT_ALLOW: a second start (normal rights) can message this window (also as administrator)
 
@@ -779,9 +777,9 @@ Func _InitAllGUIs($guimode = "")
 
 	; Configuration shortcuts
 	GUICtrlCreateGroup(" Configuration ", 16, 122, 278, 112)
-	$Button3 = GUICtrlCreateButton("Associations", 28, 151, 82,  34)
-	$Button6 = GUICtrlCreateButton("File Types", 114, 151, 82,  34)
-	$Button8 = GUICtrlCreateButton("SendTo", 200, 151, 82,  34)
+	$Button3 = GUICtrlCreateButton("Associations", 28, 151, 82,  40, $BS_MULTILINE)
+	$Button6 = GUICtrlCreateButton("File Types", 114, 151, 82,  40, $BS_MULTILINE)
+	$Button8 = GUICtrlCreateButton("SendTo", 200, 151, 82,  40, $BS_MULTILINE)
 	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
 
 	; System restore
@@ -4734,12 +4732,24 @@ Func _ThemeDrawButtonItem($hDC, $hItem, $tRect, $iState)
 	_ThemeDrawRoundRect($hDC, $iLeft + 1, $iTop + 1, $iRight - 1, $iBottom - 1, $iFill, $iBorder, 8)
 	If BitAND($iState, 0x10) Then _
 			_ThemeDrawRoundRect($hDC, $iLeft + 5, $iTop + 4, $iRight - 5, $iBottom - 4, $iFill, 0x0078D4, 6)
+	Local $sText = _ThemeWindowText($hItem)
 	Local $tText = DllStructCreate("long Left;long Top;long Right;long Bottom")
 	DllStructSetData($tText, "Left", $iLeft + 8)
 	DllStructSetData($tText, "Top", $iTop + 2)
 	DllStructSetData($tText, "Right", $iRight - 8)
 	DllStructSetData($tText, "Bottom", $iBottom - 2)
-	_ThemeDrawText($hDC, _ThemeWindowText($hItem), $tText, $iText, 0x8825)
+	Local $tMeasure = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	DllStructSetData($tMeasure, "Right", $iRight - $iLeft - 16)
+	Local $aMeasure = DllCall("user32.dll", "int", "DrawTextW", "handle", $hDC, "wstr", $sText, "int", -1, "struct*", $tMeasure, "uint", 0xC10)
+	If Not @error Then
+		Local $iTextHeight = $aMeasure[0], $iAvailableHeight = $iBottom - $iTop - 4
+		If $iTextHeight > 0 And $iTextHeight < $iAvailableHeight Then
+			Local $iTextTop = $iTop + Int(($iBottom - $iTop - $iTextHeight) / 2)
+			DllStructSetData($tText, "Top", $iTextTop)
+			DllStructSetData($tText, "Bottom", $iTextTop + $iTextHeight)
+		EndIf
+	EndIf
+	_ThemeDrawText($hDC, $sText, $tText, $iText, 0x811)
 EndFunc
 
 Func _ThemeDrawCheckItem($hDC, $hItem, $tRect, $iState)
@@ -5315,7 +5325,11 @@ EndFunc
 Func _LanguageApplyGUI($hGUI)
 	If Not $hGUI Or Not IsObj($oLanguageControlSources) Or Not IsObj($oLanguageWindowSources) Then Return
 	Local $sWindowKey = String($hGUI)
-	If Not $oLanguageWindowSources.Exists($sWindowKey) Then $oLanguageWindowSources.Add($sWindowKey, WinGetTitle($hGUI))
+	If Not $oLanguageWindowSources.Exists($sWindowKey) Then
+		Local $sWindowSource = WinGetTitle($hGUI)
+		If $hGUI = $nGUI Then $sWindowSource = "FileAssociatorPortable"
+		$oLanguageWindowSources.Add($sWindowKey, $sWindowSource)
+	EndIf
 	WinSetTitle($hGUI, "", _LanguageText($oLanguageWindowSources.Item($sWindowKey)))
 	Local $iMax = GUICtrlCreateDummy(), $id, $h, $sClass, $sKey, $sSource, $aRoot
 	GUICtrlDelete($iMax)
@@ -5678,7 +5692,7 @@ EndFunc
 #Region Update checker
 ;=======================================================================================
 ; Update checker.  Reads the latest version from .github/version.pfa (GitHub, main branch), the file only contains the
-; version number (ie 3.0.0.8).  If it is newer than the running version, a message offers the release page
+; version number (ie 3.0.1.0).  If it is newer than the running version, a message offers the release page
 ;   https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/<version>
 ; Source 1 is the GitHub API (changes show up within seconds), source 2 is raw.githubusercontent.com (fallback, GitHub
 ; caches that for about 5 minutes).  The request is asynchronous (the program does not wait for the network), the main
@@ -5790,7 +5804,7 @@ Func _UpdateFinish($bOK, $sLatest)
 EndFunc
 
 Func _VersionIsNewer($sNew, $sCur)
-	; True if version $sNew (ie 3.0.0.8) is higher than $sCur, compared number by number
+	; True if version $sNew (ie 3.0.1.0) is higher than $sCur, compared number by number
 	Local $a = StringSplit($sNew, "."), $b = StringSplit($sCur, "."), $i, $x, $y
 	For $i = 1 To 4
 		$x = 0
@@ -6106,8 +6120,11 @@ Func _ReadmeText()
 	$s &= "README.TXT" & @CRLF
 	$s &= "==========" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "FileAssociator Portable  (version 3.0.0.8)   (formerly PortableFileAssociator)" & @CRLF
+	$s &= "FileAssociator Portable  (version 3.0.1.0)   (formerly PortableFileAssociator)" & @CRLF
 	$s &= "Take your file associations with you.  Open local files with your portable applications." & @CRLF
+	$s &= "Version 3.0.1.0 wraps translated button captions and localizes the main window title." & @CRLF
+	$s &= "Per-machine association snapshots, portable app-local environment forwarding, Unicode language packs," & @CRLF
+	$s &= "and Windows 7-11 Light and Dark themes are also supported." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:  ShihabUddinX" & @CRLF
 	$s &= "Original work by Erik Pilsits." & @CRLF
@@ -6132,7 +6149,7 @@ Func _ReadmeText()
 	$s &= "Settings = The gear icon at the bottom right opens the Settings window: theme, start and exit options," & @CRLF
 	$s &= "           update check, splash screen (see ""Settings"" below)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Version  = The version number (ie v3.0.0.8) is shown at the bottom left of the main window.  It is also the" & @CRLF
+	$s &= "Version  = The version number (ie v3.0.1.0) is shown at the bottom left of the main window.  It is also the" & @CRLF
 	$s &= "           file version of FileAssociatorPortable.exe." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner    = ShihabUddinX (owner and trademark).  Also written in the file properties of" & @CRLF

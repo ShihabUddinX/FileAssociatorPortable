@@ -2,7 +2,7 @@
 
 *(formerly PortableFileAssociator)*
 
-**Version 3.0.0.8**
+**Version 3.0.1.0**
 
 **Owner / Trademark:** ShihabUddinX · Original work by Erik Pilsits
 
@@ -10,6 +10,7 @@ Take your file associations with you. Open local files with your portable applic
 
 ## Contents
 
+- [Highlights in 3.0.1.0](#highlights-in-3010)
 - [Main window](#main-window)
 - [Associations](#associations)
 - [File Types](#file-types)
@@ -20,6 +21,17 @@ Take your file associations with you. Open local files with your portable applic
 - [System Restore](#system-restore)
 - [Modes of operation](#modes-of-operation)
 - [Known issues / notes](#known-issues--notes)
+
+---
+
+## Highlights in 3.0.1.0
+
+- Translated Configuration button captions wrap onto multiple lines instead of being cut off; the main window title is translated from the active language pack.
+- The version is updated to **3.0.1.0**.
+- Per-machine association state and registry snapshots keep records separate for each PC, so using the same portable app on another machine does not overwrite that machine's association history.
+- PortableApps environment values are forwarded through an app-local launcher, avoiding system-wide environment changes.
+- External Unicode language packs are loaded from `App\Languages`; `en_US` remains built in as the default.
+- Light and Dark themes, including custom-drawn controls, are supported on Windows 7 through Windows 11.
 
 ---
 
@@ -35,7 +47,7 @@ Take your file associations with you. Open local files with your portable applic
 | **Create System Restore Point** | Creates a Windows restore point (see [System Restore](#system-restore)). |
 | **Profile** | Profile selection and profile buttons (see [Profile](#profile)). |
 | **Settings** (gear icon, bottom right) | Theme, start and exit options, update check, splash screen (see [Settings](#settings)). |
-| **Version** | The version number (e.g. `v3.0.0.8`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
+| **Version** | The version number (e.g. `v3.0.1.0`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
 | **Owner** | ShihabUddinX (owner and trademark). Also written in the file properties of `FileAssociatorPortable.exe` (Company, Legal copyright, Legal trademarks). Original work by Erik Pilsits. |
 
 ---
@@ -334,7 +346,7 @@ Click the **gear icon** at the bottom right of the main window (or **Settings** 
 
 | Option | Description | Saved as |
 |---|---|---|
-| **Language** | Selects a supported `Localeglibc` language pack. A valid `PortableApps.comLocaleglibc` value takes precedence at startup; the choice is previewed immediately. | `language=en_US` (locale code) |
+| **Language** | Selects an installed locale-code language pack. A valid `PortableApps.comLocaleglibc` value takes precedence at startup; the choice is previewed immediately and applies to the main window title and translated controls. | `language=en_US` (locale code) |
 | **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark. The app custom-draws buttons, checkboxes and combo boxes on Windows 7–11; title bars, system menus and Windows-owned dialogs may still use the OS theme. | `theme=system \| light \| dark` |
 | **Add associations on start** | The associations of the last active profile are added automatically when FAP is started without command line arguments. | `addassociationonstart=true \| false` |
 | **Remove associations on exit** | The file associations are removed again when FAP is closed (Exit, close button, Windows shutdown). On by default. | `removeonexit=true \| false` |
