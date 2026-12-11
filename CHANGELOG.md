@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Hide the main window and tray icon immediately while remove-on-exit cleanup completes, instead of leaving a frozen window visible.
+- Initialize the PortableApps locale lookup before context-menu launchers run, preventing an undeclared-variable error when opening associated items.
+
 ## 3.0.1.0 - 2026-12-11
 
 ### Improvements
