@@ -151,8 +151,14 @@ Global $iThemeMode = 0, $fDark = False ; theme: 0 = system, 1 = light, 2 = dark
 Global $iBgCol = 0xF0F0F0, $iCtrlCol = 0xFFFFFF, $iTextCol = 0x000000, $iLightBg = 0xF0F0F0
 Global $rdGUI, $rdEdit, $rdClose, $fReadmeLoaded = False ; embedded Readme window
 Global $stCancel
-Global $nSettings, $stGUI, $stTheme, $stAddStart, $stRemoveExit, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stDone
-Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False ; Settings (settings.ini)
+Global $nSettings, $stGUI, $stTheme, $stAddStart, $stRemoveExit, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stClassicContext, $stDone
+Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False, $fSetClassicContext = False ; Settings (settings.ini)
+Global $fClassicContextOwned = False, $fContextMenuNeedsRefresh = False, $fWindowsShuttingDown = False
+Global Const $FAP_CLASSIC_MENU_KEY = "HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+Global Const $FAP_CONTEXT_RUNONCE_KEY = "HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce"
+Global Const $FAP_CONTEXT_RUNONCE_NAME = "FileAssociatorPortable_RestoreModernContextMenu"
+Global Const $FAP_CONTEXT_STATE_KEY = "HKCU\Software\ShihabUddinX\FileAssociatorPortable"
+Global Const $FAP_CONTEXT_STATE_NAME = "TemporaryClassicContextMenu"
 Global $aMutedLbl[6][3] ; muted labels: [n][0] = ctrl id, [n][1] = light colour, [n][2] = dark colour
 Global Const $aProfIconNames[5] = ["New_Profile", "Clone_Profile", "Rename_Profile", "Remove_Profile", "Settings"]
 Global $refreshnow, $trayexit, $traysettings
@@ -735,6 +741,10 @@ EndFunc
 ; GUI Creation Functions (all GUIs)
 ;=======================================================================================
 
+Func _AppGUIFont($hGUI)
+	GUISetFont(9, 400, 0, "Segoe UI", $hGUI)
+EndFunc
+
 Func _InitAllGUIs($guimode = "")
 	Local $hSplash = 0, $hSplashTimer = 0
 	If $guimode = "" Or $guimode = "add_gui" Then $hSplash = _SplashShow($hSplashTimer) ; splash screen (also while "add on start" adds the associations)
@@ -752,12 +762,13 @@ Func _InitAllGUIs($guimode = "")
 
 	; ===== message GUI for context menu, active but off screen
 	$contextGUI = GUICreate("", 1, 1, -1000, 0, -1, $WS_EX_TOOLWINDOW)
+	_AppGUIFont($contextGUI)
 	GUISetState()
 #Region	===== main GUI & tray
 	; Main window: wider layout with clearer grouping and more comfortable spacing.
 	$nGUI = GUICreate("FileAssociatorPortable", 310, 545, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
+	_AppGUIFont($nGUI)
 	DllCall("user32.dll", "bool", "ChangeWindowMessageFilterEx", "hwnd", $nGUI, "uint", $wndMSG, "dword", 1, "ptr", 0) ; MSGFLT_ALLOW: a second start (normal rights) can message this window (also as administrator)
-	GUISetFont(9, 400, 0, "Segoe UI", $nGUI)
 
 	; Primary actions
 	$Button1 = GUICtrlCreateButton("Add File Associations", 16, 14, 278, 42)
@@ -799,7 +810,7 @@ Func _InitAllGUIs($guimode = "")
 
 	$aMutedLbl[1][0] = GUICtrlCreateLabel("v" & $version, 16, 510)
 	$aMutedLbl[1][1] = 0x777777
-	GUICtrlSetFont(-1, 8.5)
+	GUICtrlSetFont(-1, 8.5, 400, 0, "Segoe UI")
 	GUICtrlSetColor(-1, 0x777777)
 
 	; settings icon (opens the Settings window: theme, start / exit options, ...)
@@ -846,6 +857,7 @@ Func _InitAllGUIs($guimode = "")
 #Region	===== association GUI
 	; ---- list window: all associations, buttons Add / Delete / Edit / Close
 	$aGUI = GUICreate("Associations", 560, 376, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	_AppGUIFont($aGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_aGUIClose") ; close button (X) = Close
 	$hAssocLV = _GUICtrlListView_Create($aGUI, "Name|Group|Targets|Options|State", 12, 12, 536, 310, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
 	_GUICtrlListView_SetExtendedListViewStyle($hAssocLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
@@ -874,6 +886,7 @@ Func _InitAllGUIs($guimode = "")
 
 	; ---- editor window: details of one association (Add / Edit)
 	$eGUI = GUICreate("Add Association", 560, 622, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $aGUI)
+	_AppGUIFont($eGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_AssocCancel") ; close button (X) = Cancel
 	GUICtrlCreateGroup("General", 12, 8, 536, 116)
 	GUICtrlCreateLabel("Association Name", 24, 28, 180, 16)
@@ -938,7 +951,7 @@ Func _InitAllGUIs($guimode = "")
 	$bBtnFolder = GUICtrlCreateButton("...", 506, 512, 30, 23)
 	$aMutedLbl[2][0] = GUICtrlCreateLabel("%1 = one file, %%1 = all selected files, %V = current folder (background).", 24, 542, 512, 16)
 	$aMutedLbl[2][1] = 0x666666
-	GUICtrlSetFont(-1, 8, 400, 2)
+	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
 	GUICtrlCreateGroup("", -99, -99, 1, 1) ; close group
 	$hBtn = GUICtrlCreateButton("?", 12, 582, 28, 28)
@@ -966,6 +979,7 @@ Func _InitAllGUIs($guimode = "")
 #Region	===== group GUI
 	; ---- group manager: name + icon of every group
 	$gmGUI = GUICreate("Groups", 460, 330, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $aGUI)
+	_AppGUIFont($gmGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_GroupsClose")
 	$hGroupLV = _GUICtrlListView_Create($gmGUI, "Name|Entries", 12, 12, 436, 260, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
 	_GUICtrlListView_SetExtendedListViewStyle($hGroupLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
@@ -982,6 +996,7 @@ Func _InitAllGUIs($guimode = "")
 
 	; ---- one group (Add / Edit)
 	$geGUI = GUICreate("Add Group", 440, 190, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $gmGUI)
+	_AppGUIFont($geGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_GroupCancel") ; close button (X) = Cancel
 	GUICtrlCreateLabel("Group name (shown in the context menu)", 16, 14, 400, 16)
 	$geName = GUICtrlCreateInput("", 16, 32, 408, 23)
@@ -1001,6 +1016,7 @@ Func _InitAllGUIs($guimode = "")
 #Region	===== types GUI
 	; ---- list window: the file types (of one association or of all) with Edit / Done
 	$tGUI = GUICreate("Configure File Types", 560, 470, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	_AppGUIFont($tGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_tGUICancel") ; close button (X) = Cancel (Done applies / asks, X does not)
 
 	GUICtrlCreateLabel("Association:", 10, 13)
@@ -1028,6 +1044,7 @@ Func _InitAllGUIs($guimode = "")
 
 	; ---- editor window: the settings of one file type
 	$teGUI = GUICreate("Edit File Type", 465, 332, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $tGUI)
+	_AppGUIFont($teGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_TypeCancel") ; close button (X) = Cancel
 	GUICtrlCreateLabel("File Type:", 10, 16)
 	$ftypelist = GUICtrlCreateInput("", 70, 12, 80, 22, $ES_READONLY)
@@ -1080,6 +1097,7 @@ Func _InitAllGUIs($guimode = "")
 #EndRegion ===== types GUI
 #Region ===== SendTo GUI
 	$sGUI = GUICreate("SendTo Configuration", 600, 315, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	_AppGUIFont($sGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_sCancelGUI") ; close button (X) = Cancel (Done asks to save, X does not)
 	$hsLV = _GUICtrlListView_Create($sGUI, "Shortcut Name|Path", 5, 5, 590, 250, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS), _
 																					$WS_EX_ACCEPTFILES)
@@ -1091,7 +1109,7 @@ Func _InitAllGUIs($guimode = "")
 	$oldWndProc = _WinAPI_SetWindowLong($hsLV, $GWL_WNDPROC, DllCallbackGetPtr($pWndProc))
 	$aMutedLbl[3][0] = GUICtrlCreateLabel("Click Add... or drag-and-drop to add SendTo targets.", 6, 260)
 	$aMutedLbl[3][1] = 0x555555
-	GUICtrlSetFont(-1, 8, 400, 2)
+	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x555555)
 	$sAdd = GUICtrlCreateButton("Add...", 5, 285, 50, 25)
 	$sRemove = GUICtrlCreateButton("Remove", 60, 285, 50, 25)
@@ -1109,15 +1127,15 @@ Func _InitAllGUIs($guimode = "")
 #EndRegion ===== SendTo GUI
 
 #Region	===== Settings GUI
-	$stGUI = GUICreate("Settings", 360, 340, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
-	GUISetFont(9, 400, 0, "Segoe UI", $stGUI)
+	$stGUI = GUICreate("Settings", 360, 390, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	_AppGUIFont($stGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_SettingsCancel") ; close button (X) = Cancel
 	GUICtrlCreateLabel("Theme:", 20, 22, 60, 20)
 	$stTheme = GUICtrlCreateCombo("", 84, 18, 140, 24, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
 	GUICtrlSetTip(-1, "System follows the Windows app theme.")
 	$aMutedLbl[5][0] = GUICtrlCreateLabel("Dark controls are custom-drawn on Windows 7 to 11.", 232, 14, 120, 32)
 	$aMutedLbl[5][1] = 0x666666
-	GUICtrlSetFont(-1, 8, 400, 2)
+	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
 	$stAddStart = GUICtrlCreateCheckbox("Add associations on start", 20, 62, 320, 22)
 	GUICtrlSetTip(-1, "Add the associations of the active profile automatically when FAP starts.")
@@ -1131,12 +1149,14 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetTip(-1, "Saved as DisableSplash=true in FileAssociatorPortable.ini (next to the exe).")
 	$stCloseTray = GUICtrlCreateCheckbox("Close button (X) minimizes to the tray", 20, 202, 320, 22)
 	GUICtrlSetTip(-1, "Off: the close button exits FAP.")
-	$aMutedLbl[4][0] = GUICtrlCreateLabel("Done saves the settings in Data\settings\settings.ini (the splash setting in FileAssociatorPortable.ini, next to the exe). Cancel and the close button (X) discard the changes.", 20, 244, 320, 48)
+	$stClassicContext = GUICtrlCreateCheckbox("Temporarily use the classic context menu", 20, 232, 320, 22)
+	GUICtrlSetTip(-1, "Windows 11 only. Explorer restarts when the mode changes. FAP restores your previous mode on exit.")
+	$aMutedLbl[4][0] = GUICtrlCreateLabel("Windows 11 only. Explorer restarts briefly. If FAP is force-closed or power is lost, the previous menu mode is restored at next sign-in.", 20, 262, 320, 50)
 	$aMutedLbl[4][1] = 0x666666
-	GUICtrlSetFont(-1, 8, 400, 2)
+	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
-	$stDone = GUICtrlCreateButton("Done", 180, 300, 75, 28)
-	$stCancel = GUICtrlCreateButton("Cancel", 265, 300, 75, 28)
+	$stDone = GUICtrlCreateButton("Done", 180, 340, 75, 28)
+	$stCancel = GUICtrlCreateButton("Cancel", 265, 340, 75, 28)
 	GUICtrlSetOnEvent($stTheme, "_ThemeEvent")
 	GUICtrlSetOnEvent($stDone, "_SettingsDone")
 	GUICtrlSetOnEvent($stCancel, "_SettingsCancel")
@@ -1145,6 +1165,7 @@ Func _InitAllGUIs($guimode = "")
 #Region	===== Readme GUI
 	; the Readme is built into the program (see _ReadmeText), it is shown in this window, no file is written or opened
 	$rdGUI = GUICreate("Readme", 940, 600, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	_AppGUIFont($rdGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_ReadmeClose") ; close button (X) = Close
 	$rdEdit = GUICtrlCreateEdit("", 10, 10, 920, 545, BitOR($ES_READONLY, $ES_AUTOVSCROLL, $ES_AUTOHSCROLL, $WS_VSCROLL, $WS_HSCROLL))
 	GUICtrlSetFont(-1, 9, 400, 0, "Consolas")
@@ -1171,6 +1192,7 @@ Func _InitAllGUIs($guimode = "")
 		GUISetState(@SW_SHOW, $nGUI) ; show main GUI
 		WinActivate($nGUI) ; the splash window had the focus
 	EndIf
+	_ContextMenuInitialize()
 EndFunc
 #EndRegion GUI Creation Functions (all GUIs)
 #Region Main GUI Functions
@@ -1281,6 +1303,7 @@ Func _InputName($sTitle, $sPrompt, $sDefault = "", $hParent = 0)
 	GUISetState(@SW_DISABLE, $hParent)
 	$iOld = Opt("GUIOnEventMode", 0) ; message loop of its own, back to events afterwards
 	$gui = GUICreate($sTitle, 330, 132, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $hParent)
+	_AppGUIFont($gui)
 	GUICtrlCreateLabel($sPrompt, 12, 12, 306, 34)
 	$idIn = GUICtrlCreateInput($sDefault, 12, 50, 306, 23)
 	$idOK = GUICtrlCreateButton("OK", 160, 92, 75, 26, $BS_DEFPUSHBUTTON)
@@ -2393,6 +2416,7 @@ EndFunc
 Func _MY_WM_ENDSESSION($hWnd, $Msg, $wParam, $lParam)
 	#forceref $hWnd, $Msg, $lParam
 	If $wParam = 1 Then
+		$fWindowsShuttingDown = True
 		$onclose = 1 ; remove associations in exit func
 		_Exit()
 	EndIf
@@ -2907,6 +2931,7 @@ Func _sDropAction()
 	Opt("GUIOnEventMode", 0)
 
 	Local $gui = GUICreate("Shortcut Name", 418, 174, -1, -1, $WS_CAPTION, $WS_EX_TOOLWINDOW, $sGUI)
+	_AppGUIFont($gui)
 	GUICtrlCreateLabel("Enter a name for this shortcut and any optional parameters:", 8, 8, 402, 17)
 	Local $scLabel = GUICtrlCreateLabel("", 20, 36, 402, 17)
 	GUICtrlCreateLabel("Shortcut Name:", 8, 84, 78, 17)
@@ -4548,6 +4573,37 @@ Func _ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iRGB)
 EndFunc
 
 Func _ThemeDrawRoundRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iFill, $iBorder, $iRadius)
+	If $fGDIP Then
+		Local $hGraphics = _GDIPlus_GraphicsCreateFromHDC($hDC)
+		If $hGraphics Then
+			Local $iWidth = $iRight - $iLeft, $iHeight = $iBottom - $iTop
+			Local $iRadiusSafe = $iRadius
+			If $iRadiusSafe > $iWidth / 2 Then $iRadiusSafe = Int($iWidth / 2)
+			If $iRadiusSafe > $iHeight / 2 Then $iRadiusSafe = Int($iHeight / 2)
+			Local $iDiameter = $iRadiusSafe * 2
+			Local $hPath = _GDIPlus_PathCreate(), $hBrush = _GDIPlus_BrushCreateSolid(BitOR(0xFF000000, $iFill))
+			Local $hPen = _GDIPlus_PenCreate(BitOR(0xFF000000, $iBorder), 1)
+			If $hPath And $hBrush And $hPen And $iDiameter > 0 Then
+				_GDIPlus_GraphicsSetSmoothingMode($hGraphics, 2)
+				_GDIPlus_PathAddArc($hPath, $iLeft, $iTop, $iDiameter, $iDiameter, 180, 90)
+				_GDIPlus_PathAddArc($hPath, $iRight - $iDiameter, $iTop, $iDiameter, $iDiameter, 270, 90)
+				_GDIPlus_PathAddArc($hPath, $iRight - $iDiameter, $iBottom - $iDiameter, $iDiameter, $iDiameter, 0, 90)
+				_GDIPlus_PathAddArc($hPath, $iLeft, $iBottom - $iDiameter, $iDiameter, $iDiameter, 90, 90)
+				_GDIPlus_PathCloseFigure($hPath)
+				_GDIPlus_GraphicsFillPath($hGraphics, $hPath, $hBrush)
+				_GDIPlus_GraphicsDrawPath($hGraphics, $hPath, $hPen)
+				_GDIPlus_PenDispose($hPen)
+				_GDIPlus_BrushDispose($hBrush)
+				_GDIPlus_PathDispose($hPath)
+				_GDIPlus_GraphicsDispose($hGraphics)
+				Return
+			EndIf
+			If $hPen Then _GDIPlus_PenDispose($hPen)
+			If $hBrush Then _GDIPlus_BrushDispose($hBrush)
+			If $hPath Then _GDIPlus_PathDispose($hPath)
+			_GDIPlus_GraphicsDispose($hGraphics)
+		EndIf
+	EndIf
 	Local $aPen = DllCall("gdi32.dll", "handle", "CreatePen", "int", 0, "int", 1, "dword", _BGR($iBorder))
 	Local $aBrush = DllCall("gdi32.dll", "handle", "CreateSolidBrush", "dword", _BGR($iFill))
 	If @error Or Not $aPen[0] Or Not $aBrush[0] Then Return
@@ -4574,6 +4630,25 @@ Func _ThemeDrawText($hDC, $sText, $tRect, $iColor, $iFlags)
 EndFunc
 
 Func _ThemeDrawCheckMark($hDC, $iLeft, $iTop, $iRight, $iBottom, $iColor, $bMixed)
+	If $fGDIP Then
+		Local $hGraphics = _GDIPlus_GraphicsCreateFromHDC($hDC)
+		If $hGraphics Then
+			Local $hPen = _GDIPlus_PenCreate(BitOR(0xFF000000, $iColor), 2)
+			If $hPen Then
+				_GDIPlus_GraphicsSetSmoothingMode($hGraphics, 2)
+				If $bMixed Then
+					_GDIPlus_GraphicsDrawLine($hGraphics, $iLeft + 3, Int(($iTop + $iBottom) / 2), $iRight - 3, Int(($iTop + $iBottom) / 2), $hPen)
+				Else
+					_GDIPlus_GraphicsDrawLine($hGraphics, $iLeft + 3, $iTop + 7, $iLeft + 6, $iBottom - 3, $hPen)
+					_GDIPlus_GraphicsDrawLine($hGraphics, $iLeft + 6, $iBottom - 3, $iRight - 2, $iTop + 3, $hPen)
+				EndIf
+				_GDIPlus_PenDispose($hPen)
+				_GDIPlus_GraphicsDispose($hGraphics)
+				Return
+			EndIf
+			_GDIPlus_GraphicsDispose($hGraphics)
+		EndIf
+	EndIf
 	Local $aPen = DllCall("gdi32.dll", "handle", "CreatePen", "int", 0, "int", 2, "dword", _BGR($iColor))
 	If @error Or Not $aPen[0] Then Return
 	Local $aOldPen = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aPen[0])
@@ -4587,6 +4662,36 @@ Func _ThemeDrawCheckMark($hDC, $iLeft, $iTop, $iRight, $iBottom, $iColor, $bMixe
 	EndIf
 	DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aOldPen[0])
 	DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aPen[0])
+EndFunc
+
+Func _ThemeDrawChevron($hDC, $iLeft, $iTop, $iRight, $iBottom, $iColor)
+	Local $iMidX = Int(($iLeft + $iRight) / 2), $iMidY = Int(($iTop + $iBottom) / 2)
+	If $fGDIP Then
+		Local $hGraphics = _GDIPlus_GraphicsCreateFromHDC($hDC)
+		If $hGraphics Then
+			Local $hPen = _GDIPlus_PenCreate(BitOR(0xFF000000, $iColor), 1.7)
+			If $hPen Then
+				_GDIPlus_GraphicsSetSmoothingMode($hGraphics, 2)
+				_GDIPlus_GraphicsDrawLine($hGraphics, $iMidX - 4, $iMidY - 1, $iMidX, $iMidY + 3, $hPen)
+				_GDIPlus_GraphicsDrawLine($hGraphics, $iMidX, $iMidY + 3, $iMidX + 4, $iMidY - 1, $hPen)
+				_GDIPlus_PenDispose($hPen)
+				_GDIPlus_GraphicsDispose($hGraphics)
+				Return
+			EndIf
+			_GDIPlus_GraphicsDispose($hGraphics)
+		EndIf
+	EndIf
+	DllCall("gdi32.dll", "bool", "MoveToEx", "handle", $hDC, "int", $iMidX - 4, "int", $iMidY - 1, "ptr", 0)
+	DllCall("gdi32.dll", "bool", "LineTo", "handle", $hDC, "int", $iMidX, "int", $iMidY + 3)
+	DllCall("gdi32.dll", "bool", "LineTo", "handle", $hDC, "int", $iMidX + 4, "int", $iMidY - 1)
+EndFunc
+
+Func _ThemeSelectControlFont($hDC, $hWnd)
+	Local $aFont = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x0031, "wparam", 0, "lparam", 0)
+	If @error Or Not $aFont[0] Then Return 0
+	Local $aOldFont = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aFont[0])
+	If @error Then Return 0
+	Return $aOldFont[0]
 EndFunc
 
 Func _ThemeDrawButtonItem($hDC, $hItem, $tRect, $iState)
@@ -4711,7 +4816,7 @@ Func _ThemePaintButton($hWnd, $id)
 EndFunc
 
 Func _ThemeDrawComboItem($hDC, $hItem, $iItem, $tRect, $iState)
-	Local $sText = "", $tBuf = DllStructCreate("wchar[1024]")
+	Local $sText = "", $tBuf = DllStructCreate("wchar[1024]"), $hOldFont
 	If $iItem < 0 Then
 		Local $aSel = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hItem, "uint", 0x0147, "wparam", 0, "lparam", 0) ; CB_GETCURSEL
 		If Not @error Then $iItem = $aSel[0]
@@ -4736,7 +4841,9 @@ Func _ThemeDrawComboItem($hDC, $hItem, $iItem, $tRect, $iState)
 	DllStructSetData($tText, "Top", DllStructGetData($tRect, "Top"))
 	DllStructSetData($tText, "Right", DllStructGetData($tRect, "Right") - 4)
 	DllStructSetData($tText, "Bottom", DllStructGetData($tRect, "Bottom"))
+	$hOldFont = _ThemeSelectControlFont($hDC, $hItem)
 	_ThemeDrawText($hDC, $sText, $tText, $iText, 0x8824)
+	If $hOldFont Then DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $hOldFont)
 EndFunc
 
 Func _ThemePaintCombo($hWnd)
@@ -4748,14 +4855,12 @@ Func _ThemePaintCombo($hWnd)
 	Local $iLeft = DllStructGetData($tRect, "Left"), $iTop = DllStructGetData($tRect, "Top")
 	Local $iRight = DllStructGetData($tRect, "Right"), $iBottom = DllStructGetData($tRect, "Bottom")
 	Local $iArrow = 22, $iBorder = 0x888888, $iText = $iTextCol, $sText = "", $aSel, $tBuf = DllStructCreate("wchar[1024]")
+	Local $hOldFont = _ThemeSelectControlFont($hDC, $hWnd)
 	Local $aEnabled = DllCall("user32.dll", "bool", "IsWindowEnabled", "hwnd", $hWnd)
 	If $fDark Then $iBorder = 0x555555
 	If @error Or Not $aEnabled[0] Then $iText = 0x808080
 	_ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iCtrlCol)
-	_ThemeFillRect($hDC, $iLeft, $iTop, $iRight, $iTop + 1, $iBorder)
-	_ThemeFillRect($hDC, $iLeft, $iBottom - 1, $iRight, $iBottom, $iBorder)
-	_ThemeFillRect($hDC, $iLeft, $iTop, $iLeft + 1, $iBottom, $iBorder)
-	_ThemeFillRect($hDC, $iRight - 1, $iTop, $iRight, $iBottom, $iBorder)
+	_ThemeDrawRoundRect($hDC, $iLeft, $iTop, $iRight, $iBottom, $iCtrlCol, $iBorder, 5)
 	$aSel = DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x0147, "wparam", 0, "lparam", 0) ; CB_GETCURSEL
 	If Not @error And $aSel[0] >= 0 Then
 		DllCall("user32.dll", "lresult", "SendMessageW", "hwnd", $hWnd, "uint", 0x0148, "wparam", $aSel[0], "ptr", DllStructGetPtr($tBuf)) ; CB_GETLBTEXT
@@ -4767,10 +4872,11 @@ Func _ThemePaintCombo($hWnd)
 	DllStructSetData($tText, "Right", $iRight - $iArrow)
 	DllStructSetData($tText, "Bottom", $iBottom - 1)
 	_ThemeDrawText($hDC, $sText, $tText, $iText, 0x8824)
-	_ThemeFillRect($hDC, $iRight - $iArrow, $iTop + 3, $iRight - $iArrow + 1, $iBottom - 3, $iBorder)
+	_ThemeFillRect($hDC, $iRight - $iArrow, $iTop + 5, $iRight - $iArrow + 1, $iBottom - 5, $iBorder)
 	DllStructSetData($tText, "Left", $iRight - $iArrow)
 	DllStructSetData($tText, "Right", $iRight)
-	_ThemeDrawText($hDC, "v", $tText, $iText, 0x8825)
+	_ThemeDrawChevron($hDC, $iRight - $iArrow, $iTop, $iRight, $iBottom, $iText)
+	If $hOldFont Then DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $hOldFont)
 	DllCall("user32.dll", "bool", "EndPaint", "hwnd", $hWnd, "struct*", $tPS)
 EndFunc
 
@@ -4866,6 +4972,7 @@ Func _ThemeApply($hOnly = 0)
 	Local $aTargets[10] = [$nGUI, $aGUI, $tGUI, $sGUI, $stGUI, $rdGUI, $eGUI, $gmGUI, $geGUI, $teGUI], $iCount = 10
 	Local $sBtn = "", $sEdit = "", $sList = "", $sClassic = ""
 	Local $id, $iMax, $h, $sClass, $iStyle, $iType, $j, $aRet, $bMuted, $iBk, $iVal = 0, $hHdr, $sKey, $sDrawKind
+	If Not $fGDIP Then $fGDIP = _GDIPlus_Startup()
 	If Not IsObj($oCustomDraw) Then $oCustomDraw = ObjCreate("Scripting.Dictionary")
 	If $hOnly Then
 		$aTargets[0] = $hOnly
@@ -5032,6 +5139,133 @@ Func _SettingSet($sKey, $bOn)
 	EndIf
 EndFunc
 
+Func _ContextMenuRecoveryCommand()
+	Local $sPS = @WindowsDir & "\System32\WindowsPowerShell\v1.0\powershell.exe"
+	Local $sRegPath = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+	Local $sStatePath = "HKCU:\Software\ShihabUddinX\FileAssociatorPortable"
+	Local $sScript = "$p='" & $sRegPath & "';$s='" & $sStatePath & "';$owned=(Get-ItemPropertyValue -LiteralPath $s -Name '" & $FAP_CONTEXT_STATE_NAME & "' -ErrorAction SilentlyContinue) -eq '1';" & _
+			"if($owned){$changed=Test-Path -LiteralPath $p;if($changed){Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue};" & _
+			"if(-not (Test-Path -LiteralPath $p)){Remove-ItemProperty -LiteralPath $s -Name '" & $FAP_CONTEXT_STATE_NAME & "' -Force -ErrorAction SilentlyContinue;" & _
+			"if($changed){Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue;Start-Sleep -Milliseconds 500;" & _
+			"if(-not (Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process explorer.exe}}}}"
+	Return '"' & $sPS & '" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command "' & $sScript & '"'
+EndFunc
+
+Func _ContextMenuRecoverStale()
+	Local $bOwned = (RegRead($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) = "1")
+	If Not $bOwned And Not _RegValueExists($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME) Then Return SetError(0, 0, False)
+	Local $bRemoved = False
+	If $bOwned And _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
+		RegDelete($FAP_CLASSIC_MENU_KEY)
+		If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then Return SetError(1, 0, False)
+		$bRemoved = True
+		$fContextMenuNeedsRefresh = True
+	EndIf
+	RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
+	If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then Return SetError(2, 0, False)
+	RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
+	If _RegValueExists($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME) Then Return SetError(3, 0, False)
+	Return SetError(0, 0, $bRemoved)
+EndFunc
+
+Func _ContextMenuInitialize()
+	OnAutoItExitRegister("_ContextMenuRestore")
+	_ContextMenuRecoverStale()
+	If @error Then
+		$fClassicContextOwned = (RegRead($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) = "1")
+		MsgBox(48, "Context menu", "FAP could not finish restoring a previous temporary context-menu change. Windows will retry cleanup at next sign-in.")
+	EndIf
+	If $fSetClassicContext And _OSBuildAtLeast(22000) Then
+		If Not _ContextMenuSet(True, False) Then Return
+	EndIf
+	If $fContextMenuNeedsRefresh Then _ContextMenuRefreshPending()
+EndFunc
+
+Func _ContextMenuSet($bUseClassic, $bRefresh = True)
+	If Not _OSBuildAtLeast(22000) Then Return True
+	If $bUseClassic Then
+		If $fClassicContextOwned Or _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then Return True
+		If Not RegWrite($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME, "REG_SZ", _ContextMenuRecoveryCommand()) Then
+			MsgBox(48, "Context menu", "FAP could not register automatic recovery for the temporary Windows 11 context-menu change.")
+			Return False
+		EndIf
+		If Not RegWrite($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME, "REG_SZ", "1") Then
+			RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
+			MsgBox(48, "Context menu", "FAP could not save the recovery marker for the temporary Windows 11 context-menu change.")
+			Return False
+		EndIf
+		If Not RegWrite($FAP_CLASSIC_MENU_KEY, "", "REG_SZ", "") Or Not _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
+			If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then RegDelete($FAP_CLASSIC_MENU_KEY)
+			If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
+				$fClassicContextOwned = True
+				MsgBox(48, "Context menu", "FAP could not enable the temporary classic context menu. Automatic recovery remains scheduled.")
+				Return False
+			EndIf
+			RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
+			If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then
+				$fClassicContextOwned = True
+				If Not $fWindowsShuttingDown Then MsgBox(48, "Context menu", "FAP could not clear its temporary-menu recovery marker. Automatic recovery remains scheduled.")
+				Return
+			EndIf
+			RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
+			MsgBox(48, "Context menu", "FAP could not enable the temporary classic context menu.")
+			Return False
+		EndIf
+		$fClassicContextOwned = True
+		$fContextMenuNeedsRefresh = True
+	Else
+		If Not $fClassicContextOwned Then Return True
+		RegDelete($FAP_CLASSIC_MENU_KEY)
+		If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
+			MsgBox(48, "Context menu", "FAP could not restore the previous context-menu mode. Automatic recovery remains scheduled.")
+			Return False
+		EndIf
+		RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
+		If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then
+			MsgBox(48, "Context menu", "FAP could not clear its temporary-menu recovery marker. Automatic recovery remains scheduled.")
+			Return False
+		EndIf
+		RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
+		$fClassicContextOwned = False
+		$fContextMenuNeedsRefresh = True
+	EndIf
+	If $bRefresh Then _ContextMenuRefreshPending()
+	Return True
+EndFunc
+
+Func _ContextMenuRefreshPending()
+	If Not $fContextMenuNeedsRefresh Then Return True
+	$fContextMenuNeedsRefresh = False
+	If _ContextMenuRestartExplorer() Then Return True
+	MsgBox(48, "Context menu", "Explorer could not be restarted. The registry setting has changed; restart Explorer manually to apply it.")
+	Return False
+EndFunc
+
+Func _ContextMenuRestartExplorer()
+	RunWait(@ComSpec & ' /d /c taskkill.exe /f /im explorer.exe >nul 2>&1', "", @SW_HIDE)
+	ProcessWaitClose("explorer.exe", 8)
+	If Not ProcessExists("explorer.exe") Then Run(@WindowsDir & "\explorer.exe", "", @SW_HIDE)
+	Return (ProcessWait("explorer.exe", 10) <> 0)
+EndFunc
+
+Func _ContextMenuRestore()
+	If Not $fClassicContextOwned Then Return
+	RegDelete($FAP_CLASSIC_MENU_KEY)
+	If _RegKeyExists($FAP_CLASSIC_MENU_KEY) Then
+		If Not $fWindowsShuttingDown Then MsgBox(48, "Context menu", "FAP could not restore the previous context-menu mode. Automatic recovery remains scheduled.")
+		Return
+	EndIf
+	RegDelete($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME)
+	If _RegValueExists($FAP_CONTEXT_STATE_KEY, $FAP_CONTEXT_STATE_NAME) Then
+		If Not $fWindowsShuttingDown Then MsgBox(48, "Context menu", "FAP restored the menu, but could not clear its recovery marker. Automatic recovery remains scheduled.")
+		Return
+	EndIf
+	RegDelete($FAP_CONTEXT_RUNONCE_KEY, $FAP_CONTEXT_RUNONCE_NAME)
+	$fClassicContextOwned = False
+	$fContextMenuNeedsRefresh = True
+	If Not $fWindowsShuttingDown Then _ContextMenuRefreshPending()
+EndFunc
+
 Func _SettingsLoad()
 	; The dark mode APIs of Windows 10 / 11 are called by ordinal number (uxtheme.dll 133, 135, 136).  On older Windows these
 	; ordinals are other functions and calling them crashes the program (APPCRASH / BEX), so they are only used from
@@ -5043,6 +5277,7 @@ Func _SettingsLoad()
 	$fSetCheckUpd = _SettingGet("checkupdateonstartup", True)
 	$fSetStartMin = _SettingGet("startminimized", False)
 	$fSetCloseTray = _SettingGet("closetotray", False)
+	$fSetClassicContext = _SettingGet("classiccontextmenu", False)
 	$onclose = Number($fSetRemoveExit)
 EndFunc
 
@@ -5101,22 +5336,33 @@ Func _SettingsSync()
 	_AssocSetChk($stStartMin, $fSetStartMin)
 	_AssocSetChk($stNoSplash, _ExeIniFlag("DisableSplash"))
 	_AssocSetChk($stCloseTray, $fSetCloseTray)
+	_AssocSetChk($stClassicContext, $fSetClassicContext)
+	If _OSBuildAtLeast(22000) Then
+		GUICtrlSetState($stClassicContext, $GUI_ENABLE)
+	Else
+		GUICtrlSetState($stClassicContext, $GUI_DISABLE)
+	EndIf
 EndFunc
 
 Func _SettingsSave()
+	Local $bClassicContext = _IsChk($stClassicContext)
+	If Not _ContextMenuSet($bClassicContext) Then Return False
 	$fSetAddStart = _IsChk($stAddStart)
 	$fSetRemoveExit = _IsChk($stRemoveExit)
 	$fSetCheckUpd = _IsChk($stCheckUpd)
 	$fSetStartMin = _IsChk($stStartMin)
 	$fSetCloseTray = _IsChk($stCloseTray)
+	$fSetClassicContext = $bClassicContext
 	_SettingSet("addassociationonstart", $fSetAddStart)
 	_SettingSet("removeonexit", $fSetRemoveExit)
 	_SettingSet("checkupdateonstartup", $fSetCheckUpd)
 	_SettingSet("startminimized", $fSetStartMin)
 	_SettingSet("closetotray", $fSetCloseTray)
+	_SettingSet("classiccontextmenu", $fSetClassicContext)
 	IniWrite($settingsini, "settings", "theme", _ThemeModeName())
 	$onclose = Number($fSetRemoveExit)
 	If _IsChk($stNoSplash) <> _ExeIniFlag("DisableSplash") Then _ExeIniSet("DisableSplash", _IsChk($stNoSplash))
+	Return True
 EndFunc
 
 Func _SettingsGUI()
@@ -5143,7 +5389,7 @@ Func _SettingsHide()
 EndFunc
 
 Func _SettingsDone()
-	_SettingsSave()
+	If Not _SettingsSave() Then Return
 	_SettingsHide()
 EndFunc
 
@@ -6075,7 +6321,7 @@ Func _ReadmeText()
 	$s &= "Theme = System / Light / Dark (Windows 7 to Windows 11)." & @CRLF
 	$s &= "        System = Follow the Windows app theme (light or dark)." & @CRLF
 	$s &= "        Light  = Always light." & @CRLF
-	$s &= "        Dark   = Always dark.  Buttons, checkboxes and combo-box items are custom-drawn on Windows 7 to 11;" & @CRLF
+	$s &= "        Dark   = Always dark.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11;" & @CRLF
 	$s &= "                 title bars, system menus and Windows-owned dialogs may still use the Windows theme." & @CRLF
 	$s &= "        settings.ini:  theme=system | light | dark" & @CRLF
 	$s &= "" & @CRLF
@@ -6102,6 +6348,12 @@ Func _ReadmeText()
 	$s &= "        (use the tray menu item Exit to quit).  Off by default." & @CRLF
 	$s &= "        settings.ini:  closetotray=true | false" & @CRLF
 	$s &= "" & @CRLF
+	$s &= "Temporarily use the classic context menu = On Windows 11, use the classic menu while FAP is running." & @CRLF
+	$s &= "        Explorer restarts when the mode changes.  A pre-existing classic-menu choice is left alone." & @CRLF
+	$s &= "        On normal exit the previous mode is restored; after a force-close or power loss, Windows runs" & @CRLF
+	$s &= "        a one-time cleanup at next sign-in to restore it." & @CRLF
+	$s &= "        settings.ini:  classiccontextmenu=true | false" & @CRLF
+	$s &= "" & @CRLF
 	$s &= "Values:  true, 1, yes, on = on;  false, 0 or blank = off.  Example settings.ini:" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "    [settings]" & @CRLF
@@ -6111,14 +6363,17 @@ Func _ReadmeText()
 	$s &= "    checkupdateonstartup=true" & @CRLF
 	$s &= "    startminimized=false" & @CRLF
 	$s &= "    closetotray=false" & @CRLF
+	$s &= "    classiccontextmenu=false" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Settings of older versions are taken over automatically the first time this version starts (no settings.ini" & @CRLF
 	$s &= "yet):  theme and 'commandline=add_gui' (-> add associations on start + start minimized, and its profile" & @CRLF
 	$s &= "name) from profile.ini, the per-profile 'remove on close' state, and DisableUpdateCheck=true from" & @CRLF
 	$s &= "FileAssociatorPortable.ini.  The old 'commandline' and 'theme' lines are then removed from profile.ini." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "NOTE:  Buttons and checkboxes are custom-drawn, and combo boxes use the app theme, on Windows 7 to 11." & @CRLF
+	$s &= "NOTE:  The interface uses Segoe UI.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11." & @CRLF
 	$s &= "       Windows-owned message/file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
+	$s &= "       On Windows 11, the temporary classic-menu option restarts Explorer and restores the previous mode" & @CRLF
+	$s &= "       on exit or at next sign-in after an unexpected close or power loss." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Tray Menu:" & @CRLF
@@ -6214,6 +6469,9 @@ Func _ReadmeText()
 	$s &= "- Windows-specific dark APIs are only called on supported Windows 10 builds and newer.  The optional" & @CRLF
 	$s &= "  darkmodeapi=false setting disables those OS APIs but keeps FAP's custom-drawn Dark theme." & @CRLF
 	$s &= "- Windows-owned title bars, message/file dialogs, scrollbars and some system menus may still use the Windows theme." & @CRLF
+	$s &= "- On Windows 11, ""Temporarily use the classic context menu"" switches only while FAP runs.  Explorer restarts" & @CRLF
+	$s &= "  briefly when it changes.  If FAP is force-closed or power is lost, a one-time cleanup restores the previous" & @CRLF
+	$s &= "  mode at next sign-in.  An existing classic-menu setting is not modified." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Known Issues / Notes:" & @CRLF
 	$s &= "=====================" & @CRLF
@@ -6228,7 +6486,7 @@ Func _ReadmeText()
 	$s &= "  then Add once with the new exe)." & @CRLF
 	$s &= "- Windows protects extension defaults.  FAP preserves an existing UserChoice; the saved Default FAP Association" & @CRLF
 	$s &= "  is used for double-click only when Windows permits it.  Change protected defaults through Windows Settings > Default apps." & @CRLF
-	$s &= "- Windows 11 shows these registry-based context-menu entries under ""Show more options""; native modern-menu integration is not implemented." & @CRLF
+	$s &= "- Without the temporary-classic option, Windows 11 shows these registry-based context-menu entries under ""Show more options""; native modern-menu integration is not implemented." & @CRLF
 	$s &= "- 'Single file type' relies on the Windows verb setting MultiSelectModel=Single." & @CRLF
 	$s &= "- Mixed file-and-folder selections use AllFilesystemObjects; FAP dispatches each item to its file or folder command." & @CRLF
 	$s &= "- Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
