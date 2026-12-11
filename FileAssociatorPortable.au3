@@ -4553,6 +4553,21 @@ Func _ThemeSetWT($h, $sTheme)
 	EndIf
 EndFunc
 
+Func _ThemeRoundEdit($h)
+	If Not _OSBuildAtLeast(22000) Then Return
+	Local $tRect = DllStructCreate("long Left;long Top;long Right;long Bottom")
+	Local $aRect = DllCall("user32.dll", "bool", "GetWindowRect", "hwnd", $h, "struct*", $tRect)
+	If @error Or Not $aRect[0] Then Return
+	Local $iWidth = DllStructGetData($tRect, "Right") - DllStructGetData($tRect, "Left")
+	Local $iHeight = DllStructGetData($tRect, "Bottom") - DllStructGetData($tRect, "Top")
+	If $iWidth < 1 Or $iHeight < 1 Then Return
+	Local $aRegion = DllCall("gdi32.dll", "handle", "CreateRoundRectRgn", "int", 0, "int", 0, _
+			"int", $iWidth, "int", $iHeight, "int", 8, "int", 8)
+	If @error Or Not $aRegion[0] Then Return
+	Local $aSet = DllCall("user32.dll", "int", "SetWindowRgn", "hwnd", $h, "handle", $aRegion[0], "bool", True)
+	If @error Or Not $aSet[0] Then DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aRegion[0])
+EndFunc
+
 Func _ThemeListView($hLV)
 	Local $hHdr = _GUICtrlListView_GetHeader($hLV)
 	If $hLV = $hsLV Then $hsHdr = $hHdr
@@ -5097,6 +5112,7 @@ Func _ThemeApply($hOnly = 0)
 				If Not $fDark And BitAND($iStyle, 0x800) Then $iBk = $iLightBg ; read-only edit keeps its grey
 				GUICtrlSetBkColor($id, $iBk)
 				GUICtrlSetColor($id, $iTextCol)
+				If $sClass = "Edit" Then _ThemeRoundEdit($h)
 			Case "ListBox"
 				_ThemeSetWT($h, $sList)
 				GUICtrlSetBkColor($id, $iCtrlCol)
