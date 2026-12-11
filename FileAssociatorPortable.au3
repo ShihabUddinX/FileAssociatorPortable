@@ -74,6 +74,8 @@ Global Const $aPAEnvNames[15] = ["PortableApps.comLanguageCode", "PortableApps.c
 		"PortableApps.comLanguageCode_Internal", "PortableApps.comLocaleCode2_Internal", "PortableApps.comLocaleCode3_Internal", _
 		"PortableApps.comLocaleglibc_Internal", "PortableApps.comLocaleID_Internal", "PortableApps.comLocaleWinName_Internal", _
 		"PortableApps.comLocaleName_Internal", "PortableApps.comDisableSplash"]
+; Used by early context-menu launchers before the rest of the global state is initialized.
+Global Const $sSupportedLocaleGlibc = "|af|am|ar|be|bg|bn|bs|ca|co|cs|cy|da|de|el|en_GB|en_US|eo|es|es_MX|et|eu|fa|fi|fil|fr|ga|gd|gl|he|hi|hr|hu|hy|id|ig|is|it|ja|ka|km|ko|ku|lb|lt|lv|mg|mk|mn|mr|ms|my|nb|nl|pa|pl|ps|pt|pt_BR|ro|ru|sk|sl|sq|sr|sr@latin|st|su|sv|sw|ta|th|tr|tt|tw|ug|uk|ur|uz|vi|yo|zh_CN|zh_TW|zu|"
 
 #Region Commandline
 Global $wndMSG, $wndMSG_msg = -1, $hMutex = 0, $hOldWin = 0, $aMutexH[1] = [0], $fOwnShared = False
@@ -158,7 +160,6 @@ Global $oLanguageStrings = 0, $oLanguageControlSources = 0, $oLanguageWindowSour
 Global $aLanguageCodes[1], $iLanguageCount = 0
 Global $languageDir = "", $sEmbeddedLanguageFile = "", $fPortableAppsLocale = False
 ; Localeglibc values from the PortableApps language table; language packs are still enumerated from disk.
-Global Const $sSupportedLocaleGlibc = "|af|am|ar|be|bg|bn|bs|ca|co|cs|cy|da|de|el|en_GB|en_US|eo|es|es_MX|et|eu|fa|fi|fil|fr|ga|gd|gl|he|hi|hr|hu|hy|id|ig|is|it|ja|ka|km|ko|ku|lb|lt|lv|mg|mk|mn|mr|ms|my|nb|nl|pa|pl|ps|pt|pt_BR|ro|ru|sk|sl|sq|sr|sr@latin|st|su|sv|sw|ta|th|tr|tt|tw|ug|uk|ur|uz|vi|yo|zh_CN|zh_TW|zu|"
 Global $aMutedLbl[6][3] ; muted labels: [n][0] = ctrl id, [n][1] = light colour, [n][2] = dark colour
 Global Const $aProfIconNames[5] = ["New_Profile", "Clone_Profile", "Rename_Profile", "Remove_Profile", "Settings"]
 Global $refreshnow, $trayexit, $traysettings, $trayupdate
@@ -3604,6 +3605,9 @@ EndFunc
 Func _Exit()
 	If $fExiting Then Return
 	$fExiting = True
+	; Hide the UI before synchronous association cleanup so a closing window is not left frozen onscreen.
+	If $nGUI Then GUISetState(@SW_HIDE, $nGUI)
+	TraySetState(2)
 	AdlibUnRegister("_ThemeSecondPass")
 	AdlibUnRegister("_ThemeFollowSystem")
 	AdlibUnRegister("_AssocDblClick")
