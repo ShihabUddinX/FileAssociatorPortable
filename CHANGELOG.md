@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Round the input-field corners on Windows 11 to better match its native visual style.
 - Expand the Main, Settings, Associations, and File Types windows and enlarge/wrap buttons for longer translations.
 - Resize list-view headers to fit the active language, and translate profile-aware window titles.
 - Expand the SendTo window, list view, and action buttons to give localized labels and target paths more room.
