@@ -1098,27 +1098,27 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetOnEvent($indexupdown, "_GetIcon")
 #EndRegion ===== types GUI
 #Region ===== SendTo GUI
-	$sGUI = GUICreate("SendTo Configuration", 600, 315, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	$sGUI = GUICreate("SendTo Configuration", 760, 430, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
 	_AppGUIFont($sGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_sCancelGUI") ; close button (X) = Cancel (Done asks to save, X does not)
-	$hsLV = _GUICtrlListView_Create($sGUI, "Shortcut Name|Path", 5, 5, 590, 250, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS), _
+	$hsLV = _GUICtrlListView_Create($sGUI, "Shortcut Name|Path", 10, 10, 740, 320, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS), _
 																					$WS_EX_ACCEPTFILES)
 	_GUICtrlListView_SetExtendedListViewStyle($hsLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
-	_GUICtrlListView_SetColumnWidth($hsLV, 0, 130)
+	_GUICtrlListView_SetColumnWidth($hsLV, 0, 180)
 	_GUICtrlListView_SetColumnWidth($hsLV, 1, $LVSCW_AUTOSIZE_USEHEADER)
 	; subclass the control so we can get our dropfiles message
 	$pWndProc = DllCallbackRegister("_MY_WINDOW_PROC", "int", "hwnd;uint;wparam;lparam")
 	$oldWndProc = _WinAPI_SetWindowLong($hsLV, $GWL_WNDPROC, DllCallbackGetPtr($pWndProc))
 	GUISwitch($sGUI) ; native ListView creation can change AutoIt's current GUI
-	$aMutedLbl[3][0] = GUICtrlCreateLabel("Click Add... or drag-and-drop to add SendTo targets.", 6, 260)
+	$aMutedLbl[3][0] = GUICtrlCreateLabel("Click Add... or drag-and-drop to add SendTo targets.", 16, 344, 728, 24)
 	$aMutedLbl[3][1] = 0x555555
 	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x555555)
-	$sAdd = GUICtrlCreateButton("Add...", 5, 285, 50, 25)
-	$sRemove = GUICtrlCreateButton("Remove", 60, 285, 50, 25)
-	$sClear = GUICtrlCreateButton("Clear", 115, 285, 50, 25)
-	$sSave = GUICtrlCreateButton("Save", 490, 285, 50, 25)
-	$sDone = GUICtrlCreateButton("Done", 545, 285, 50, 25)
+	$sAdd = GUICtrlCreateButton("Add...", 10, 378, 110, 36, $BS_MULTILINE)
+	$sRemove = GUICtrlCreateButton("Remove", 130, 378, 110, 36, $BS_MULTILINE)
+	$sClear = GUICtrlCreateButton("Clear", 250, 378, 110, 36, $BS_MULTILINE)
+	$sSave = GUICtrlCreateButton("Save", 530, 378, 100, 36, $BS_MULTILINE)
+	$sDone = GUICtrlCreateButton("Done", 640, 378, 110, 36, $BS_MULTILINE)
 	$sDummy = GUICtrlCreateDummy()
 
 	GUICtrlSetOnEvent($sAdd, "_AddSendTo")

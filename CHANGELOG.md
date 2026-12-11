@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Expand the SendTo window, list view, and action buttons to give localized labels and target paths more room.
 - Hide the main window and tray icon immediately while remove-on-exit cleanup completes, instead of leaving a frozen window visible.
 - Initialize the PortableApps locale lookup before context-menu launchers run, preventing an undeclared-variable error when opening associated items.
 
