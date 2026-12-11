@@ -330,10 +330,11 @@ The profile buttons are icons (New, Clone, Rename, Remove). They are greyed out 
 
 ## Settings
 
-Click the **gear icon** at the bottom right of the main window (or **Settings** in the tray menu). **Done** saves the options, **Cancel** and the close button (X) discard the changes (a theme chosen in the window is shown at once as a preview and undone by Cancel). They are stored in `Data\settings\settings.ini` (`[settings]` section), the splash screen option in `FileAssociatorPortable.ini` next to the exe. `Data\settings\profile.ini` only keeps profile data (`[profile] active=<last used profile>`).
+Click the **gear icon** at the bottom right of the main window (or **Settings** in the tray menu). **Done** saves the options, **Cancel** and the close button (X) discard the changes (language and theme choices are previewed and undone by Cancel). They are stored in `Data\settings\settings.ini` (`[settings]` section), the splash screen option in `FileAssociatorPortable.ini` next to the exe. `Data\settings\profile.ini` only keeps profile data (`[profile] active=<last used profile>`).
 
 | Option | Description | Saved as |
 |---|---|---|
+| **Language** | Selects a language file from `App\Languages`. The language change is previewed immediately. | `language=en_US` (language code) |
 | **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark. The app custom-draws buttons, checkboxes and combo boxes on Windows 7–11; title bars, system menus and Windows-owned dialogs may still use the OS theme. | `theme=system \| light \| dark` |
 | **Add associations on start** | The associations of the last active profile are added automatically when FAP is started without command line arguments. | `addassociationonstart=true \| false` |
 | **Remove associations on exit** | The file associations are removed again when FAP is closed (Exit, close button, Windows shutdown). On by default. | `removeonexit=true \| false` |
@@ -341,7 +342,6 @@ Click the **gear icon** at the bottom right of the main window (or **Settings** 
 | **Start minimized** | On: FAP starts minimized to the tray. Off: the main window is shown. | `startminimized=true \| false` |
 | **Disable splash screen** | No splash screen when FAP starts. | `DisableSplash=true` in `FileAssociatorPortable.ini` |
 | **Close button (X) minimizes to the tray** | The close button hides the window in the tray instead of exiting (use the tray item **Exit** to quit). Off by default. | `closetotray=true \| false` |
-| **Temporarily use the classic context menu** | On Windows 11, temporarily uses the classic context menu while FAP is running. Explorer restarts when the mode changes; an unexpected close or power loss is repaired at next sign-in. A pre-existing classic-menu choice is left alone. | `classiccontextmenu=true \| false` |
 
 Values: `true`, `1`, `yes`, `on` = on; `false`, `0` or blank = off.
 
@@ -353,14 +353,30 @@ removeonexit=true
 checkupdateonstartup=true
 startminimized=false
 closetotray=false
-classiccontextmenu=false
+language=en_US
 ```
 
 **Update from an older version:** the first time this version starts (no `settings.ini` yet) the old settings are taken over automatically: `theme` and `commandline=add_gui` (-> add associations on start + start minimized, and its profile name) from `profile.ini`, the per-profile *remove on close* state, and `DisableUpdateCheck=true` from `FileAssociatorPortable.ini`. The old `commandline` and `theme` lines are then removed from `profile.ini`.
 
 > **Note:** Windows-owned message and file dialogs, scrollbars, and some system menus are not custom themed.
 
-The temporary classic context-menu option changes a per-user Windows 11 registry entry and restarts Explorer. FAP restores the previous mode on normal exit; if FAP is force-closed or power is lost, a one-time Windows logon cleanup restores it at the next sign-in and restarts Explorer.
+### Language files
+
+Language packs are loaded only from `App\Languages`, and only filenames matching `xx_YY.ini` (for example `en_US.ini` or `pt_BR.ini`) are listed. `en_US.ini` ships as the default. The selected code is saved in `Data\settings\settings.ini`; that settings file is not treated as a language pack. Missing translations fall back to the English source text.
+
+Use `App\Languages\en_US.ini` as the template. Copy it to a new language-code filename, change `[Language] Name`, then translate the values in `[Strings]`. Each key is the exact English text used by the app; do not rename keys. Non-language INI files and files with other names are ignored.
+
+```ini
+[Language]
+Name=Português (Brasil)
+
+[Strings]
+Settings=Configurações
+Add File Associations=Adicionar associações de arquivo
+Remove File Associations=Remover associações de arquivo
+Language:=Idioma:
+Theme:=Tema:
+```
 
 ---
 
@@ -444,7 +460,7 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 
 - The program was renamed from PortableFileAssociator to FileAssociatorPortable (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. The registry entries now use the prefix `FAP_` (before: `PortableFileAssoc_` / `PFA_`). Entries added by the old version start the old exe and are not found by the new one: remove the associations with the old version first (or **Remove**, then **Add** once with the new exe).
 - Windows protects the default app choice for extensions on modern Windows. FAP preserves an existing `UserChoice` instead of removing it; the saved **Default FAP Association** is only used for the system's double-click action when Windows permits it. Change a protected default through Windows **Settings > Default apps**.
-- Without the temporary-classic option, Windows 11 shows these registry-based context-menu entries under **Show more options**; native modern-menu integration is not implemented.
+- Windows 11 shows these registry-based context-menu entries under **Show more options**; native modern-menu integration is not implemented.
 - **Single file type** relies on the Windows verb setting `MultiSelectModel=Single`.
 - Mixed file-and-folder selections use the shared `AllFilesystemObjects` verb; FAP dispatches each item to its file or folder command.
 - Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed.
