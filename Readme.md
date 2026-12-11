@@ -1,4 +1,4 @@
-# FileAssociatorPortable
+# FileAssociator Portable
 
 *(formerly PortableFileAssociator)*
 
@@ -364,11 +364,11 @@ language=en_US
 
 Language source files live in the repository's `Languages` folder. `Languages\en_US.ini` is embedded in the executable as the built-in default; it does not need to be shipped beside the app. A compiled app discovers additional language packs in `App\Languages` (or `Languages` when the executable itself is inside `App`). When running the `.au3` source directly, it discovers packs in the repository's `Languages` folder. Package additional packs in `App\Languages`.
 
-Language filenames use the exact `Localeglibc` value from the PortableApps language table followed by `.ini`, such as `fr.ini`, `pt_BR.ini`, or `sr@latin.ini`. All 83 `Localeglibc` values from that table are recognized; a pack appears in the language list only when its matching file is present. `en_US` is always available from the embedded default. The selected code is saved in `Data\settings\settings.ini`; missing translations fall back to English source text.
+Language filenames use a locale code followed by `.ini`, such as `bn_BD.ini`, `pt_BR.ini`, or `sr@latin.ini`. Every `.ini` file with a valid locale-code filename in the runtime language folder is listed; packs are not restricted to the PortableApps locale table. `en_US` is always available from the embedded default and is not loaded from disk. The selected code is saved in `Data\settings\settings.ini`; missing translations fall back to English source text.
 
-Use `Languages\en_US.ini` as the template. Copy it to a supported locale filename, change `[Language] Name`, then translate the values in `[Strings]`. Each key is the exact English text used by the app; do not rename keys. Other INI files and unsupported filenames are ignored.
+Use `Languages\en_US.ini` as the template. Save language packs as UTF-8 (with or without a BOM) or UTF-16. Set `[Language] Name` to the display name, then translate the values in `[Strings]`. Each key is the exact English text used by the app; do not rename keys. For example: `[Language]` with `Name=বাংলা (বাংলাদেশ)` in `bn_BD.ini`.
 
-At startup, a non-empty `PortableApps.comLocaleglibc` value is validated against the supported table values and selects the matching installed pack; if that pack is unavailable, the app uses embedded `en_US`. When PortableApps supplies the variable, the app normalizes it to the active supported locale in its own process so association-launched applications inherit it without changing the system-wide environment.
+At startup, a non-empty `PortableApps.comLocaleglibc` value is validated against the 83 supported table values and selects the matching installed pack; if that pack is unavailable, the app uses embedded `en_US`. When PortableApps supplies the variable, the app normalizes it to the active supported locale in its own process so association-launched applications inherit it without changing the system-wide environment.
 
 ```ini
 [Language]
@@ -462,7 +462,7 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 
 ## Known issues / notes
 
-- The program was renamed from PortableFileAssociator to FileAssociatorPortable (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. The registry entries now use the prefix `FAP_` (before: `PortableFileAssoc_` / `PFA_`). Entries added by the old version start the old exe and are not found by the new one: remove the associations with the old version first (or **Remove**, then **Add** once with the new exe).
+- The product is displayed as FileAssociator Portable; the executable remains `FileAssociatorPortable.exe` (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. The registry entries now use the prefix `FAP_` (before: `PortableFileAssoc_` / `PFA_`). Entries added by the old version start the old exe and are not found by the new one: remove the associations with the old version first (or **Remove**, then **Add** once with the new exe).
 - Windows protects the default app choice for extensions on modern Windows. FAP preserves an existing `UserChoice` instead of removing it; the saved **Default FAP Association** is only used for the system's double-click action when Windows permits it. Change a protected default through Windows **Settings > Default apps**.
 - Windows 11 shows these registry-based context-menu entries under **Show more options**; native modern-menu integration is not implemented.
 - **Single file type** relies on the Windows verb setting `MultiSelectModel=Single`.
@@ -478,5 +478,5 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 
 ## Owner / Trademark
 
-FileAssociatorPortable is owned by **ShihabUddinX**. ShihabUddinX is a trademark of ShihabUddinX.
+FileAssociator Portable is owned by **ShihabUddinX**. ShihabUddinX is a trademark of ShihabUddinX.
 Original work by Erik Pilsits.

@@ -5,8 +5,8 @@
 #AutoIt3Wrapper_Compression=4
 #AutoIt3Wrapper_res_requestedExecutionLevel=asInvoker
 #AutoIt3Wrapper_Res_Comment=Create custom portable file associations and context menus.
-#AutoIt3Wrapper_Res_Description=FileAssociatorPortable
-#AutoIt3Wrapper_Res_ProductName=FileAssociatorPortable
+#AutoIt3Wrapper_Res_Description=FileAssociator Portable
+#AutoIt3Wrapper_Res_ProductName=FileAssociator Portable
 #AutoIt3Wrapper_Res_CompanyName=ShihabUddinX
 #AutoIt3Wrapper_Res_Fileversion=3.0.0.8
 #AutoIt3Wrapper_Res_ProductVersion=3.0.0.8
@@ -14,7 +14,7 @@
 #AutoIt3Wrapper_Res_LegalTrademarks=ShihabUddinX
 #AutoIt3Wrapper_Res_Field=Owner|ShihabUddinX
 #AutoIt3Wrapper_Res_Fileversion_AutoIncrement=n
-#AutoIt3Wrapper_Res_Field=ProductName|FileAssociatorPortable
+#AutoIt3Wrapper_Res_Field=ProductName|FileAssociator Portable
 #AutoIt3Wrapper_Res_Field=InternalName|FileAssociatorPortable
 #AutoIt3Wrapper_Res_Field=OriginalFilename|FileAssociatorPortable.exe
 #AutoIt3Wrapper_Res_Language=1033
@@ -25,8 +25,8 @@
 ; File properties (Details tab of the exe).  The #pragma lines work with Aut2Exe too, the AutoIt3Wrapper lines above only with SciTE4AutoIt.
 #pragma compile(FileVersion, 3.0.0.8)
 #pragma compile(ProductVersion, 3.0.0.8)
-#pragma compile(FileDescription, FileAssociatorPortable)
-#pragma compile(ProductName, FileAssociatorPortable)
+#pragma compile(FileDescription, FileAssociator Portable)
+#pragma compile(ProductName, FileAssociator Portable)
 #pragma compile(InternalName, FileAssociatorPortable)
 #pragma compile(OriginalFilename, FileAssociatorPortable.exe)
 #pragma compile(CompanyName, ShihabUddinX)
@@ -49,6 +49,7 @@
 #include <ComboConstants.au3>
 #include <ListBoxConstants.au3>
 #include <StaticConstants.au3>
+#include <FileConstants.au3>
 #include <Process.au3>
 #include <WinAPI.au3>
 #include <GuiMenu.au3>
@@ -79,7 +80,7 @@ Global $wndMSG, $wndMSG_msg = -1, $hMutex = 0, $hOldWin = 0, $aMutexH[1] = [0], 
 
 ; Windows 7 (build 7600) is the oldest supported Windows
 If _OSBuildNumber() < 7600 Then
-	_LanguageMsgBox(16, "FileAssociatorPortable", "FileAssociatorPortable needs Windows 7 or newer.")
+	_LanguageMsgBox(16, "FileAssociatorPortable", "FileAssociator Portable needs Windows 7 or newer.")
 	Exit
 EndIf
 
@@ -123,7 +124,7 @@ If $iRunning <> 0 Then
 		EndSwitch
 	EndIf
 	If $iForward <> -1 Then
-		Local $hRunning = WinGetHandle("[TITLE:FileAssociatorPortable; CLASS:AutoIt v3 GUI]") ; (an Explorer window of this folder has the same title)
+		Local $hRunning = WinGetHandle("[TITLE:FileAssociator Portable; CLASS:AutoIt v3 GUI]") ; (an Explorer window of this folder has the same title)
 		If $hRunning Then
 			DllCall("user32.dll", "bool", "AllowSetForegroundWindow", "dword", -1) ; ASFW_ANY: the running program may come to the front
 			_SendMessage($hRunning, $wndMSG, $iForward, 0)
@@ -154,6 +155,7 @@ Global $stCancel
 Global $nSettings, $stGUI, $stTheme, $stLanguage, $stAddStart, $stRemoveExit, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stDone
 Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False ; Settings (settings.ini)
 Global $sLanguageCode = "en_US", $sLanguageBeforeSettings = "en_US", $sLanguageName = "English (United States)"
+Global $sThemeBeforeSettings = "system", $fExiting = False
 Global $oLanguageStrings = 0, $oLanguageControlSources = 0, $oLanguageWindowSources = 0
 Global $aLanguageCodes[1], $iLanguageCount = 0
 Global $languageDir = "", $sEmbeddedLanguageFile = "", $fPortableAppsLocale = False
@@ -187,7 +189,7 @@ Global Const $FAP_WM_SETTINGCHANGE = 0x1A
 Global Const $FAP_WM_DROPFILES = 0x233
 Global Const $FAP_HWND_BROADCAST = 0xFFFF
 Global Const $FAP_SHCNE_ASSOCCHANGED = 0x8000000
-Global Const $FAP_SHCNF_FLUSH = 0x1000
+Global Const $FAP_SHCNF_FLUSHNOWAIT = 0x2000
 Global Const $FAP_SHCNF_IDLIST = 0x0
 
 Global Const $drive = StringLeft(@ScriptDir, 2) ; get portable drive letter
@@ -401,6 +403,10 @@ Func _ReadINISections()
 	Local $section = IniReadSectionNames($associni) ; get sections, INI must have at least 1 section
 	If @error Then
 		_LanguageMsgBox(0, "Error", "Error reading INI file.")
+		If $fExiting Then
+			Local $aEmpty[1] = [0]
+			Return $aEmpty
+		EndIf
 		_Exit()
 	EndIf
 	Local $aOut[1] = [0], $k
@@ -763,7 +769,7 @@ Func _InitAllGUIs($guimode = "")
 	GUISetState()
 #Region	===== main GUI & tray
 	; Main window: wider layout with clearer grouping and more comfortable spacing.
-	$nGUI = GUICreate("FileAssociatorPortable", 310, 545, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
+	$nGUI = GUICreate("FileAssociator Portable", 310, 545, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
 	_AppGUIFont($nGUI)
 	DllCall("user32.dll", "bool", "ChangeWindowMessageFilterEx", "hwnd", $nGUI, "uint", $wndMSG, "dword", 1, "ptr", 0) ; MSGFLT_ALLOW: a second start (normal rights) can message this window (also as administrator)
 
@@ -1104,6 +1110,7 @@ Func _InitAllGUIs($guimode = "")
 	; subclass the control so we can get our dropfiles message
 	$pWndProc = DllCallbackRegister("_MY_WINDOW_PROC", "int", "hwnd;uint;wparam;lparam")
 	$oldWndProc = _WinAPI_SetWindowLong($hsLV, $GWL_WNDPROC, DllCallbackGetPtr($pWndProc))
+	GUISwitch($sGUI) ; native ListView creation can change AutoIt's current GUI
 	$aMutedLbl[3][0] = GUICtrlCreateLabel("Click Add... or drag-and-drop to add SendTo targets.", 6, 260)
 	$aMutedLbl[3][1] = 0x555555
 	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
@@ -2258,7 +2265,7 @@ EndFunc
 Func _SHChangeNotify()
 	DllCall("shell32.dll", "none", "SHChangeNotify", _
 						"long", $FAP_SHCNE_ASSOCCHANGED, _
-						"uint", BitOR($FAP_SHCNF_IDLIST, $FAP_SHCNF_FLUSH), _
+						"uint", BitOR($FAP_SHCNF_IDLIST, $FAP_SHCNF_FLUSHNOWAIT), _
 						"ptr", 0, _
 						"ptr", 0 _
 						)
@@ -3597,6 +3604,13 @@ Func _FileAssociations($work)
 EndFunc
 
 Func _Exit()
+	If $fExiting Then Return
+	$fExiting = True
+	AdlibUnRegister("_ThemeSecondPass")
+	AdlibUnRegister("_ThemeFollowSystem")
+	AdlibUnRegister("_AssocDblClick")
+	AdlibUnRegister("_TypeDblClick")
+	AdlibUnRegister("_ShowFromSecondInstance")
 	If $onclose = 1 Then _FileAssociations("remove") ; remove entries
 	; reset original listview window procedure and free the callback
 	If $oldWndProc Then _WinAPI_SetWindowLong($hsLV, $GWL_WNDPROC, $oldWndProc)
@@ -4496,6 +4510,7 @@ Func _ThemeEvent()
 		Case _LanguageText("Dark")
 			$m = "dark"
 	EndSwitch
+	If $m = _ThemeModeName() Then Return
 	_ThemeLoad($m) ; preview only, it is saved with Done
 	_ThemeApply()
 EndFunc
@@ -4962,6 +4977,7 @@ EndFunc
 Func _ThemeSecondPass()
 	; some controls only take the new look at the second try (Windows 11)
 	AdlibUnRegister("_ThemeSecondPass")
+	If $fExiting Then Return
 	$fThemeSecond = True
 	_ThemeApply()
 	$fThemeSecond = False
@@ -5182,6 +5198,10 @@ Func _LanguageLocaleSupported($sCode)
 	Return StringInStr($sSupportedLocaleGlibc, "|" & $sCode & "|", 1) > 0
 EndFunc
 
+Func _LanguageCodeValid($sCode)
+	Return StringRegExp($sCode, "^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})*(@[A-Za-z0-9_-]+)?$") = 1
+EndFunc
+
 Func _LanguageFilePath($sCode)
 	If $sCode = "en_US" Then Return $sEmbeddedLanguageFile
 	Return $languageDir & "\" & $sCode & ".ini"
@@ -5200,7 +5220,7 @@ Func _LanguageEnumerate()
 		Local $sCode = StringTrimRight($sFile, 4)
 		Local $sAttributes = FileGetAttrib($languageDir & "\" & $sFile)
 		If @error Then ContinueLoop
-		If $sCode <> "en_US" And _LanguageLocaleSupported($sCode) And Not StringInStr($sAttributes, "D") Then
+		If $sCode <> "en_US" And _LanguageCodeValid($sCode) And Not StringInStr($sAttributes, "D") Then
 			ReDim $aLanguageCodes[$iLanguageCount + 1]
 			$aLanguageCodes[$iLanguageCount] = $sCode
 			$iLanguageCount += 1
@@ -5211,20 +5231,56 @@ Func _LanguageEnumerate()
 EndFunc
 
 Func _LanguageLoad($sCode)
-	If Not _LanguageLocaleSupported($sCode) Then Return SetError(1, 0, False)
+	If Not _LanguageCodeValid($sCode) Then Return SetError(1, 0, False)
 	Local $sFile = _LanguageFilePath($sCode)
 	If Not FileExists($sFile) Then Return SetError(2, 0, False)
-	Local $aStrings = IniReadSection($sFile, "Strings")
-	If @error Or Not IsArray($aStrings) Then Return SetError(3, 0, False)
-	Local $oStrings = ObjCreate("Scripting.Dictionary")
-	If Not IsObj($oStrings) Then Return SetError(4, 0, False)
-	For $i = 1 To $aStrings[0][0]
-		$oStrings.Item($aStrings[$i][0]) = $aStrings[$i][1]
-	Next
+	Local $oStrings = _LanguageReadSection($sFile, "Strings")
+	If @error Or Not IsObj($oStrings) Then Return SetError(3, 0, False)
+	Local $oLanguage = _LanguageReadSection($sFile, "Language")
 	$oLanguageStrings = $oStrings
 	$sLanguageCode = $sCode
-	$sLanguageName = IniRead($sFile, "Language", "Name", $sCode)
+	$sLanguageName = $sCode
+	If IsObj($oLanguage) And $oLanguage.Exists("Name") Then $sLanguageName = $oLanguage.Item("Name")
 	Return True
+EndFunc
+
+Func _LanguageReadSection($sFile, $sSection)
+	; Detect BOM-less UTF-8/UTF-16 packs as well as explicitly marked Unicode files.
+	Local $hFile = FileOpen($sFile, BitOR($FO_READ, $FO_FULLFILE_DETECT))
+	If $hFile = -1 Then Return SetError(1, 0, 0)
+	Local $sContents = FileRead($hFile)
+	Local $iReadError = @error
+	FileClose($hFile)
+	If $iReadError Then Return SetError(2, 0, 0)
+	If StringLeft($sContents, 1) = ChrW(0xFEFF) Then $sContents = StringTrimLeft($sContents, 1)
+	$sContents = StringReplace(StringReplace($sContents, @CRLF, @LF), @CR, @LF)
+
+	Local $oValues = ObjCreate("Scripting.Dictionary")
+	If Not IsObj($oValues) Then Return SetError(3, 0, 0)
+	Local $bInSection = False, $iEquals, $sLine, $sKey, $aLines = StringSplit($sContents, @LF, 2)
+	For $i = 0 To UBound($aLines) - 1
+		$sLine = StringStripWS($aLines[$i], 3)
+		If $sLine = "" Or StringLeft($sLine, 1) = ";" Or StringLeft($sLine, 1) = "#" Then ContinueLoop
+		If StringLeft($sLine, 1) = "[" And StringRight($sLine, 1) = "]" Then
+			$bInSection = (StringLower(StringStripWS(StringTrimRight(StringTrimLeft($sLine, 1), 1), 3)) = StringLower($sSection))
+			ContinueLoop
+		EndIf
+		If Not $bInSection Then ContinueLoop
+		$iEquals = StringInStr($sLine, "=")
+		If $iEquals < 2 Then ContinueLoop
+		$sKey = StringStripWS(StringLeft($sLine, $iEquals - 1), 3)
+		If $sKey = "" Then ContinueLoop
+		$oValues.Item($sKey) = StringStripWS(StringTrimLeft($sLine, $iEquals), 3)
+	Next
+	If $oValues.Count = 0 Then Return SetError(4, 0, 0)
+	Return $oValues
+EndFunc
+
+Func _LanguageReadValue($sFile, $sSection, $sKey, $sDefault = "")
+	Local $oValues = _LanguageReadSection($sFile, $sSection)
+	If @error Or Not IsObj($oValues) Then Return $sDefault
+	If $oValues.Exists($sKey) Then Return $oValues.Item($sKey)
+	Return $sDefault
 EndFunc
 
 Func _LanguageText($sEnglish)
@@ -5336,7 +5392,7 @@ Func _LanguagePopulateCombo()
 	Local $sList = "", $sSelected = "", $sName, $sCode
 	For $i = 0 To $iLanguageCount - 1
 		$sCode = $aLanguageCodes[$i]
-		$sName = IniRead(_LanguageFilePath($sCode), "Language", "Name", $sCode)
+		$sName = _LanguageReadValue(_LanguageFilePath($sCode), "Language", "Name", $sCode)
 		$sName = StringReplace($sName, "|", "/")
 		$sName &= " (" & $sCode & ")"
 		If $sList <> "" Then $sList &= "|"
@@ -5479,6 +5535,7 @@ EndFunc
 
 Func _SettingsGUI()
 	$sLanguageBeforeSettings = $sLanguageCode
+	$sThemeBeforeSettings = _ThemeModeName()
 	_LanguageEnumerate()
 	_SettingsSync()
 	GUISetState(@SW_DISABLE, $nGUI) ; disable main GUI
@@ -5513,8 +5570,10 @@ Func _SettingsCancel()
 		If Not _LanguageLoad($sLanguageBeforeSettings) Then _LanguageLoad("en_US")
 		_LanguageApplyAll()
 	EndIf
-	_ThemeLoad() ; saved theme
-	_ThemeApply()
+	If _ThemeModeName() <> $sThemeBeforeSettings Then
+		_ThemeLoad() ; saved theme
+		_ThemeApply()
+	EndIf
 	_SettingsHide()
 EndFunc
 
@@ -6047,7 +6106,7 @@ Func _ReadmeText()
 	$s &= "README.TXT" & @CRLF
 	$s &= "==========" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "FileAssociatorPortable  (version 3.0.0.8)   (formerly PortableFileAssociator)" & @CRLF
+	$s &= "FileAssociator Portable  (version 3.0.0.8)   (formerly PortableFileAssociator)" & @CRLF
 	$s &= "Take your file associations with you.  Open local files with your portable applications." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:  ShihabUddinX" & @CRLF
@@ -6443,9 +6502,10 @@ Func _ReadmeText()
 	$s &= "                 title bars, system menus and Windows-owned dialogs may still use the Windows theme." & @CRLF
 	$s &= "        settings.ini:  theme=system | light | dark" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Language = Selects a supported Localeglibc language pack.  PortableApps.comLocaleglibc is read at startup." & @CRLF
+	$s &= "Language = Loads locale-coded language packs from the runtime language folder.  PortableApps.comLocaleglibc is read at startup." & @CRLF
 	$s &= "        Source packs live in the repository Languages folder; compiled apps load extra packs from App\Languages." & @CRLF
-	$s &= "        Languages\en_US.ini is embedded as the default.  Pack filenames match Localeglibc values, e.g. fr.ini or sr@latin.ini." & @CRLF
+	$s &= "        Languages\en_US.ini is embedded in the executable as the default.  Other packs are UTF-8/UTF-16 INIs" & @CRLF
+	$s &= "        named by locale code, e.g. bn_BD.ini, pt_BR.ini or sr@latin.ini; [Language] Name sets the display name." & @CRLF
 	$s &= "        The selected code is saved in settings.ini.  Missing packs or translations use embedded English." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Add associations on start = The associations of the last active profile are added automatically when FAP" & @CRLF
@@ -6590,7 +6650,7 @@ Func _ReadmeText()
 	$s &= "- FAP's own splash screen is suppressed when PortableApps.comDisableSplash=true is present.  Associations added while" & @CRLF
 	$s &= "  FAP is running under the PortableApps.com Platform pass its language / locale variables to non-elevated" & @CRLF
 	$s &= "  context-menu apps through the process-local launcher.  This does not modify system-wide environment settings." & @CRLF
-	$s &= "- The program was renamed from PortableFileAssociator to FileAssociatorPortable (short name FAP).  The old" & @CRLF
+	$s &= "- The product is displayed as FileAssociator Portable; the executable remains FileAssociatorPortable.exe (short name FAP).  The old" & @CRLF
 	$s &= "  PortableFileAssociator.ini (DisableSplash / DisableUpdateCheck) is copied to FileAssociatorPortable.ini" & @CRLF
 	$s &= "  automatically; Data\settings and the INI files keep their names, so profiles keep working.  The registry" & @CRLF
 	$s &= "  entries now use the prefix FAP_ (before: PortableFileAssoc_ / PFA_).  Entries added by the old version start" & @CRLF
@@ -6615,7 +6675,7 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:" & @CRLF
 	$s &= "==================" & @CRLF
-	$s &= "FileAssociatorPortable is owned by ShihabUddinX.  ShihabUddinX is a trademark of ShihabUddinX." & @CRLF
+	$s &= "FileAssociator Portable is owned by ShihabUddinX.  ShihabUddinX is a trademark of ShihabUddinX." & @CRLF
 	$s &= "Original work by Erik Pilsits." & @CRLF
 	Return $s
 EndFunc
