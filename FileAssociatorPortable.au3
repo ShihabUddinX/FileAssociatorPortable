@@ -127,6 +127,7 @@ Global Const $machinedir = @ScriptDir & "\Data\Machine"
 Global $machineName = StringRegExpReplace(@ComputerName, '[\\/:*?"<>|]', "_")
 If $machineName = "" Then $machineName = "unknown-machine"
 Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
+Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
 Global $state, $iconchange, $rebuild, $onclose, $aMouse
 
 Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button4, $Button6, $Button8
@@ -428,6 +429,36 @@ Func _WriteMachineState($iState)
 	EndIf
 	IniWrite($stateini, "state", "state", $iState)
 	$state = $iState
+	Return True
+EndFunc
+
+Func _MachineSnapshotPath($sSuffix)
+	Return $machineSnapshotDir & "\" & $curProfile & $sSuffix
+EndFunc
+
+Func _SaveMachineSnapshot()
+	Local $aSources[3] = [$associni, $typesini, $sendtoini]
+	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"]
+	Local $sTarget
+
+	If Not FileExists($machineSnapshotDir) Then
+		If DirCreate($machineSnapshotDir) = 0 Then
+			MsgBox(16, "Error", "Could not create the machine snapshot folder:" & @CRLF & $machineSnapshotDir)
+			Return False
+		EndIf
+	EndIf
+	For $i = 0 To UBound($aSources) - 1
+		$sTarget = _MachineSnapshotPath($aSuffixes[$i])
+		If FileExists($aSources[$i]) Then
+			If FileCopy($aSources[$i], $sTarget, 1) = 0 Then
+				MsgBox(16, "Error", "Could not save the machine association snapshot:" & @CRLF & $sTarget)
+				Return False
+			EndIf
+		ElseIf FileExists($sTarget) And FileDelete($sTarget) = 0 Then
+			MsgBox(16, "Error", "Could not update the machine association snapshot:" & @CRLF & $sTarget)
+			Return False
+		EndIf
+	Next
 	Return True
 EndFunc
 
@@ -3339,10 +3370,12 @@ EndFunc
 Func _FileAssociations($work)
 	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $command, $bSingle, $j, $icon, $verbKey, $targetClass, $sRaw, $sBase
 	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon
+	Local $sAssocINI, $sTypesINI, $sSendToINI
 
 	Switch $work
 		Case "add" ; add context menu entries
 			If $state = 1 Then Return ; don't do anything if already installed
+			If Not _SaveMachineSnapshot() Then Return
 			; write state data and set variable
 			If Not _WriteMachineState(1) Then Return
 			$oGrp = 0 ; group submenus are written once per run
@@ -3433,6 +3466,15 @@ Func _FileAssociations($work)
 			If $state = 0 Then Return ; don't do anything if not installed
 			; change state status
 			If Not _WriteMachineState(0) Then Return
+			; Use the exact profile data applied on this computer, even if the portable profile has since changed.
+			$sAssocINI = $associni
+			$sTypesINI = $typesini
+			$sSendToINI = $sendtoini
+			If FileExists(_MachineSnapshotPath("_assoc.ini")) Then
+				$associni = _MachineSnapshotPath("_assoc.ini")
+				$typesini = _MachineSnapshotPath("_types.ini")
+				$sendtoini = _MachineSnapshotPath("_sendto.ini")
+			EndIf
 			$section = _ReadINISections()
 			For $i = 1 To $section[0]
 				If Number(IniRead($associni, $section[$i], "disabled", $GUI_UNCHECKED)) = $GUI_CHECKED Then ContinueLoop ; disabled association
@@ -3482,6 +3524,9 @@ Func _FileAssociations($work)
 			_RemoveFtypeSettings(True)
 			_RefreshNow()
 			_DoSendToShortcuts(False)
+			$associni = $sAssocINI
+			$typesini = $sTypesINI
+			$sendtoini = $sSendToINI
 		Case Else ; invalid commandline
 			MsgBox(16, "Error", "Invalid argument.")
 			Exit
@@ -5586,6 +5631,9 @@ Func _ReadmeText()
 	$s &= "Data\Machine\data-<computername>.ini. This prevents using the portable drive on another computer from" & @CRLF
 	$s &= "making FAP think that the first computer's associations are already active there. On the first run after" & @CRLF
 	$s &= "upgrading, an existing shared state is attributed to the first computer that loads that profile." & @CRLF
+	$s &= "When associations are added, FAP also saves that computer's applied association, file-type and SendTo INI" & @CRLF
+	$s &= "files under Data\Machine\Snapshots\<computername>\. Removing associations uses those snapshots, so it can" & @CRLF
+	$s &= "remove entries that were later deleted or changed in the shared profile." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Dropdown = Displays the active profile.  Switch profiles by choosing a new one." & @CRLF
 	$s &= "" & @CRLF
