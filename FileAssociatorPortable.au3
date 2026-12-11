@@ -68,6 +68,11 @@ Global Const $UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ShihabUddi
 Global Const $UPDATE_RELEASE_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/"
 Global Const $UPDATE_API_URL = "https://api.github.com/repos/ShihabUddinX/FileAssociatorPortable/contents/.github/version.pfa?ref=main"
 Global $oUpdate = 0, $hUpdateTimer = 0, $fUpdateManual = False, $iUpdateComErr = 0, $iUpdateStage = 0, $trayupdate
+Global Const $aPAEnvNames[15] = ["PortableApps.comLanguageCode", "PortableApps.comLocaleCode2", "PortableApps.comLocaleCode3", _
+		"PortableApps.comLocaleglibc", "PortableApps.comLocaleID", "PortableApps.comLocaleWinName", "PortableApps.comLocaleName", _
+		"PortableApps.comLanguageCode_Internal", "PortableApps.comLocaleCode2_Internal", "PortableApps.comLocaleCode3_Internal", _
+		"PortableApps.comLocaleglibc_Internal", "PortableApps.comLocaleID_Internal", "PortableApps.comLocaleWinName_Internal", _
+		"PortableApps.comLocaleName_Internal", "PortableApps.comDisableSplash"]
 
 #Region Commandline
 Global $wndMSG, $wndMSG_msg = -1, $hMutex = 0, $hOldWin = 0, $aMutexH[1] = [0], $fOwnShared = False
@@ -133,11 +138,6 @@ If $machineName = "" Then $machineName = "unknown-machine"
 Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
 Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
 Global $sPAEnv = "" ; encoded PortableApps.com environment values captured when associations are added
-Global Const $aPAEnvNames[15] = ["PortableApps.comLanguageCode", "PortableApps.comLocaleCode2", "PortableApps.comLocaleCode3", _
-		"PortableApps.comLocaleglibc", "PortableApps.comLocaleID", "PortableApps.comLocaleWinName", "PortableApps.comLocaleName", _
-		"PortableApps.comLanguageCode_Internal", "PortableApps.comLocaleCode2_Internal", "PortableApps.comLocaleCode3_Internal", _
-		"PortableApps.comLocaleglibc_Internal", "PortableApps.comLocaleID_Internal", "PortableApps.comLocaleWinName_Internal", _
-		"PortableApps.comLocaleName_Internal", "PortableApps.comDisableSplash"]
 Global $state, $iconchange, $rebuild, $onclose, $aMouse
 
 Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button4, $Button6, $Button8
