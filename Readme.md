@@ -310,6 +310,8 @@ Shortcuts defined here show up in the system's **Send to →** context menu.
 
 Settings are stored per profile in `Data\settings\<profile>_assoc.ini`, `_state.ini`, `_types.ini` and `_sendto.ini`.
 
+Whether a profile's associations are active is tracked separately for each computer in `Data\Machine\data-<computername>.ini`. This prevents using the portable drive on another computer from making FAP think that the first computer's associations are already active there. On the first run after upgrading, an existing shared state is attributed to the first computer that loads that profile.
+
 | Control | Description |
 |---|---|
 | **Dropdown** | Displays the active profile. Switch profiles by choosing a new one. |

@@ -123,6 +123,10 @@ EndIf
 Global Const $blacklist[7] = ["drives", "files", "folders", "recycle", "exe", "com", ""]
 Global Const $aProfileINIs[4] = ["_assoc.ini", "_state.ini", "_types.ini", "_sendto.ini"]
 Global Const $settingsdir = @ScriptDir & "\Data\settings"
+Global Const $machinedir = @ScriptDir & "\Data\Machine"
+Global $machineName = StringRegExpReplace(@ComputerName, '[\\/:*?"<>|]', "_")
+If $machineName = "" Then $machineName = "unknown-machine"
+Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
 Global $state, $iconchange, $rebuild, $onclose, $aMouse
 
 Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button4, $Button6, $Button8
@@ -177,6 +181,7 @@ GUIRegisterMsg(0x16, "_MY_WM_ENDSESSION") ; WM_ENDSESSION
 ; create missing directories
 If Not FileExists(@ScriptDir & "\Data\settings") Then DirCreate(@ScriptDir & "\Data\settings")
 If Not FileExists(@ScriptDir & "\Data\newitems") Then DirCreate(@ScriptDir & "\Data\newitems")
+If Not FileExists($machinedir) Then DirCreate($machinedir)
 
 ; convert old INIs
 If FileExists($settingsdir & "\assoc.ini") Then
@@ -385,12 +390,27 @@ Func _ReadINISections()
 EndFunc
 
 Func _ReadStateINI()
-	; get current state, 0 = not installed
-	$state = Number(IniRead($stateini, "state", "state", "-1"))
-	If $state = -1 Then
-		IniWrite($stateini, "state", "state", "0")
-		$state = 0
+	; Association state is per profile and per computer; the profile INI keeps non-machine metadata.
+	Local $sMachineState = IniRead($machineini, $curProfile, "state", "")
+	If $sMachineState = "0" Or $sMachineState = "1" Then
+		$state = Number($sMachineState)
+	Else
+		; Older versions stored one shared state. Attribute it only to the first computer that loads it.
+		Local $sLegacyMachine = IniRead($stateini, "state", "legacy_machine", "")
+		If $sLegacyMachine = "" Then
+			$state = Number(IniRead($stateini, "state", "state", "0"))
+			If $state <> 1 Then $state = 0
+			IniWrite($stateini, "state", "legacy_machine", $machineName)
+		ElseIf StringLower($sLegacyMachine) = StringLower($machineName) Then
+			$state = Number(IniRead($stateini, "state", "state", "0"))
+			If $state <> 1 Then $state = 0
+		Else
+			$state = 0
+		EndIf
+		If Not _WriteMachineState($state) Then Exit
 	EndIf
+	; Keep the legacy state value useful to older app versions without using it as this version's source of truth.
+	IniWrite($stateini, "state", "state", $state)
 	; get icon refresh setting, 0 = do not refresh (default)
 	$rebuild = Number(IniRead($stateini, "state", "refresh", "-1"))
 	If $rebuild = -1 Then
@@ -399,6 +419,16 @@ Func _ReadStateINI()
 	EndIf
 	; OnClose: global setting "Remove associations on exit" (settings.ini), 1 = remove associations on exit (default)
 	$onclose = Number($fSetRemoveExit)
+EndFunc
+
+Func _WriteMachineState($iState)
+	If IniWrite($machineini, $curProfile, "state", $iState) = 0 Then
+		MsgBox(16, "Error", "Could not save the machine-specific association state:" & @CRLF & $machineini)
+		Return False
+	EndIf
+	IniWrite($stateini, "state", "state", $iState)
+	$state = $iState
+	Return True
 EndFunc
 
 Func _PDRIVEToDrive($path)
@@ -3314,8 +3344,7 @@ Func _FileAssociations($work)
 		Case "add" ; add context menu entries
 			If $state = 1 Then Return ; don't do anything if already installed
 			; write state data and set variable
-			IniWrite($stateini, "state", "state", "1")
-			$state = 1
+			If Not _WriteMachineState(1) Then Return
 			$oGrp = 0 ; group submenus are written once per run
 			$section = _ReadINISections()
 			For $i = 1 To $section[0]
@@ -3403,8 +3432,7 @@ Func _FileAssociations($work)
 		Case "remove" ; remove context menu entries
 			If $state = 0 Then Return ; don't do anything if not installed
 			; change state status
-			IniWrite($stateini, "state", "state", "0")
-			$state = 0
+			If Not _WriteMachineState(0) Then Return
 			$section = _ReadINISections()
 			For $i = 1 To $section[0]
 				If Number(IniRead($associni, $section[$i], "disabled", $GUI_UNCHECKED)) = $GUI_CHECKED Then ContinueLoop ; disabled association
@@ -5553,6 +5581,11 @@ Func _ReadmeText()
 	$s &= "========" & @CRLF
 	$s &= "Profile settings are stored per profile (Data\settings\<profile>_assoc.ini, _state.ini, _types.ini," & @CRLF
 	$s &= "_sendto.ini)." & @CRLF
+	$s &= "" & @CRLF
+	$s &= "Whether a profile's associations are active is tracked separately for each computer in" & @CRLF
+	$s &= "Data\Machine\data-<computername>.ini. This prevents using the portable drive on another computer from" & @CRLF
+	$s &= "making FAP think that the first computer's associations are already active there. On the first run after" & @CRLF
+	$s &= "upgrading, an existing shared state is attributed to the first computer that loads that profile." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Dropdown = Displays the active profile.  Switch profiles by choosing a new one." & @CRLF
 	$s &= "" & @CRLF
