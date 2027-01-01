@@ -202,6 +202,17 @@ Func _RegWrite($szKey, $szValue = "", $iType = -1, $bData = Default, $dwOptions 
 	Return 1
 EndFunc
 
+Func _RegEnsureVolatileKey($szKey)
+	Local $aParts = StringSplit($szKey, "\"), $i
+	If @error Or $aParts[0] < 2 Then Return SetError(1, 0, False)
+	Local $sCurrent = $aParts[1]
+	For $i = 2 To $aParts[0]
+		$sCurrent &= "\" & $aParts[$i]
+		If Not _RegWrite($sCurrent, "", -1, Default, $FAP_REG_OPTION_VOLATILE) Then Return SetError(2, @extended, False)
+	Next
+	Return True
+EndFunc
+
 Func _RegRead($szKey, $szValue)
     Local $hRoot = StringLeft($szKey, StringInStr($szKey, "\") - 1)
     If $hRoot = "" Then $hRoot = $szKey ; passed a root key

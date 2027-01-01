@@ -2,7 +2,7 @@
 
 *(formerly PortableFileAssociator)*
 
-**Version 3.0.1.0**
+**Version 3.0.1.1**
 
 **Owner / Trademark:** ShihabUddinX · Original work by Erik Pilsits
 
@@ -10,7 +10,7 @@ Take your file associations with you. Open local files with your portable applic
 
 ## Contents
 
-- [Highlights in 3.0.1.0](#highlights-in-3010)
+- [Highlights in 3.0.1.1](#highlights-in-3011)
 - [Main window](#main-window)
 - [Associations](#associations)
 - [File Types](#file-types)
@@ -24,11 +24,13 @@ Take your file associations with you. Open local files with your portable applic
 
 ---
 
-## Highlights in 3.0.1.0
+## Highlights in 3.0.1.1
 
 - Translated Configuration button captions wrap onto multiple lines instead of being cut off; the main window title is translated from the active language pack.
-- The version is updated to **3.0.1.0**.
-- Per-machine association state and registry snapshots keep records separate for each PC, so using the same portable app on another machine does not overwrite that machine's association history.
+- The version is updated to **3.0.1.1**.
+- Multi-file associations start sooner while still collecting selected items for `%%1`.
+- Context-menu registrations use volatile registry keys and are always removed when FAP exits; Windows also discards them when the user hive unloads.
+- Persistent File Types edits (default handlers, extension visibility, host-association copies and Explorer's **New** menu) are disabled.
 - PortableApps environment values are forwarded through an app-local launcher, avoiding system-wide environment changes.
 - External Unicode language packs are loaded from `App\Languages`; `en_US` remains built in as the default.
 - Light and Dark themes, including custom-drawn controls, are supported on Windows 7 through Windows 11.
@@ -40,14 +42,14 @@ Take your file associations with you. Open local files with your portable applic
 | Control | What it does |
 |---|---|
 | **Add File Associations** | Writes all enabled associations of the active profile to the registry (HKCU only). |
-| **Remove File Associations** | Removes them again and restores what was backed up. |
+| **Remove File Associations** | Removes FAP's active context-menu entries and SendTo shortcuts. |
 | **Associations** | Opens the association editor (context-menu entries). |
-| **File Types** | Opens the file type editor (icons, defaults, "New" menu). |
+| **File Types** | Lists associated extensions and configures Global Icons. |
 | **SendTo** | Opens the SendTo editor. |
 | **Create System Restore Point** | Creates a Windows restore point (see [System Restore](#system-restore)). |
 | **Profile** | Profile selection and profile buttons (see [Profile](#profile)). |
-| **Settings** (gear icon, bottom right) | Theme, start and exit options, update check, splash screen (see [Settings](#settings)). |
-| **Version** | The version number (e.g. `v3.0.1.0`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
+| **Settings** (gear icon, bottom right) | Theme, startup, update, splash-screen and close-to-tray options (see [Settings](#settings)). |
+| **Version** | The version number (e.g. `v3.0.1.1`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
 | **Owner** | ShihabUddinX (owner and trademark). Also written in the file properties of `FileAssociatorPortable.exe` (Company, Legal copyright, Legal trademarks). Original work by Erik Pilsits. |
 
 ---
@@ -95,7 +97,7 @@ The special targets are tick boxes under **Also add to**. Any combination can be
 | **Drives** | all drives (*Drive Command*) | `Software\Classes\Drive\shell` |
 | **Recycle Bin** | the Recycle Bin | `Software\Classes\CLSID\{645FF040-…}\shell` |
 | **Background** | empty space of a folder window and of the Desktop (like "Open Terminal here") | `Software\Classes\Directory\Background\shell` |
-| *extension* | a specific file extension, e.g. `txt` | `Software\Classes\FAP_<ext>\shell` and `Software\Classes\SystemFileAssociations\.<ext>\shell` |
+| *extension* | a specific file extension, e.g. `txt` | `Software\Classes\SystemFileAssociations\.<ext>\shell` |
 
 > **Files** already covers every file, so the *Associated Types* box is disabled while it is ticked.
 
@@ -144,7 +146,7 @@ The application path must be surrounded by `"` (double quotes) if it contains sp
 How `%%1` works:
 
 - Explorer starts one process per selected item, so FAP registers a small wrapper (`FileAssociatorPortable.exe multi_open ...`).
-- The wrapper processes collect their files, and the first one starts your command. It waits about 1.5 seconds for the other files.
+- The wrapper processes collect their files, and the first one starts your command. It waits up to 400 ms for other files, reducing launch delay.
 - Files are passed in name order, like Explorer's default sort.
 - Very long selections are split into several runs (about 30000 characters per command line).
 - `%%1` works for **Files**, **Folders**, **Drives** and file extensions. With Folders or Drives it passes all selected folders / drives in one run.
@@ -217,7 +219,7 @@ Entries can be put in a group. A group has a **name** and an **icon**. All entri
 | **Group** drop-down (Add / Edit window) | `(none)` or one of the groups. |
 
 - The submenu is used for every target of the entry (files, folders, drives, background, recycle bin and file extensions). Entries of different associations can share a group.
-- For a file extension an entry in a group has **no default (double-click) action**: the double-click action needs a verb that is not in a submenu, so it is not offered under *Default FAP Association* in the File Types window.
+- Group entries are shown in context-menu submenus; double-click/default-handler associations are disabled in temporary mode.
 - The submenu is only shown for several selected items when at least one of its entries is not *Single file type*.
 - Groups are stored in the association INI as `[@group:<name>]` (`icon=<path,index>`), the group of an association as `group=<name>`, so profiles (Clone, Rename) keep their groups.
 
@@ -251,54 +253,24 @@ admin=1
 
 ## File Types
 
-The **File Types** button opens a list of the file types (extensions) of the associations. The columns are *File Type* (with its icon), *Association*, *Default FAP Association*, *Icon* and *Options* (Hide ext, Host, New menu); a Global Icon or Global Default of an association is shown as such. Select a file type and use **Edit**.
+The **File Types** button lists the extensions used by associations and supports **Global Icon** settings. FAP now registers context-menu verbs as volatile keys so Windows discards them when the user registry hive unloads. To avoid persistent edits to existing registry keys, default-handler changes, extension hiding, host-association copies, and Explorer's **New** menu are disabled; the per-file-type **Edit** button and **Global Default FAP Association** are unavailable.
 
 **List window**
 
 | Control | Description |
 |---|---|
 | **Association** | Filter the list of file types by association name. Choose *All* to show every extension. |
-| **Global Icon** | One icon for **all** file types of the **selected** association (icon file, index and `...` button next to the box). Only available when a single association is selected, not for *All associations*. While it is on, no separate icon can be chosen for these file types (*Iconfile*, *Index* and the icon button are locked and the preview shows the global icon); switch it off and they are available again. Saved with **Done** and used instead of the own icon when the associations are added. If a file type is in two associations, the Global Icon of an association that has it switched on is used. Stored in the association INI as `globalicon=<path,index>` and `globaliconon=1`. |
-| **Global Default FAP Association** | The **selected** association becomes the Default FAP Association (double-click action) of **all** its file types. Only available when a single association is selected (not for *All associations*) and not for an association that is in a group (an entry in a group has no default action). While it is on, no separate Default FAP Association can be chosen for these file types (the Default FAP Association of the file type is locked and shows the association); switch it off and they are available again. Saved with **Done** and used instead of the own setting when the associations are added. If a file type is in two associations, the association that has it switched on is used. Stored in the association INI as `globaldefault=1`. |
-| **Edit** | Opens the **Edit File Type** window for the selected file type. A double-click on a file type does the same. |
-| **Done** | Saves the Global Icon / Global Default FAP Association of the selected association, closes the window and prompts to apply changes if any were made while the associations are active. |
+| **Global Icon** | One icon for all context-menu entries of the selected association's extensions. Only available when a single association is selected, not for *All associations*. If a file type is in multiple associations, the first applicable Global Icon is used. Saved with **Done** as `globalicon=<path,index>` and `globaliconon=1` in the association INI. |
+| **Global Default FAP Association** | Disabled in temporary mode because setting a default handler edits persistent extension keys. Existing `globaldefault` profile values are ignored and preserved. |
+| **Edit** | Disabled in temporary mode; per-extension registry settings are not applied. |
+| **Done** | Saves Global Icon settings and reapplies active context-menu entries if necessary. |
 | **Close button (X)** | Works like **Cancel**: the window is closed without saving the Global settings, without applying anything and without asking. |
 
-**Edit File Type window** (the settings of one file type)
+Per-extension editing is disabled in temporary mode. FAP does not change file-type defaults, visibility, copied host handlers, or Explorer's **New** menu.
 
-| Field | Description |
-|---|---|
-| **File Type** | The file type (extension) that is edited. |
-| **Default FAP Association** | Default FAP association for the selected extension (double-click action). |
-| **Hide extension** | Prevent the selected extension from being displayed in Explorer. |
-| **Copy Host Associations** | Copy the associations already present on the host computer for the selected extension. |
-| **Host Precedence** | If a host default association exists, it takes precedence over the FAP default. |
-| **Iconfile** | The file to extract the icon from (`.exe`, `.dll` or `.ico`). Used when a host association is not the default action. |
-| **Index** | Index of the embedded icon in a multi-icon resource. Use the arrow buttons or type the index. `.ico` files do not use an index; leave it at `0`. |
-| **Show in New menu in context menu** | Adds the file type to Explorer's right-click → New submenu. |
-| **New menu name** | Name shown under right-click → New. Default: `FAP_<extension> File`. |
-| **Use template file** | New items are created from a template instead of an empty file (see below). |
-| **Save** | Save the changes of the file type and return to the list. |
-| **Cancel** | Close the Edit window without saving. The close button (X) of that window does the same. |
+### Temporary association behavior
 
-> **Note:** The index in the dialog will not exactly match the index used by Windows, however the correct Windows index is saved and written to the registry.
-
-**Template files:** FAP looks for the exact filename `Data\newitems\<EXTENSION IN CAPITALS>.<extension>` (e.g. `Data\newitems\TXT.txt`). A message appears if the file is missing. The host's own "New" entry for the extension is backed up and restored when the associations are removed.
-
-### Default association and icon behavior
-
-For new file extensions, the icon is initially set to the first association defined in the INI file that is associated with the extension.
-
-When selecting a host default, FAP first looks for an explicitly defined one. If none exists, it searches for a registry verb named `open` and uses that.
-
-What FAP does when applying the default association and icon depends on several factors:
-
-1. **A FAP default association is selected**
-   - **Host Precedence selected:** If a host default association exists it is set as the default and the host `DefaultIcon` is used. If there is no `DefaultIcon`, the FAP icon is used. If no host default is found, the FAP default association and icon are used. If no default is found and no FAP default is set, the OS decides and the FAP icon is used.
-   - **Host Precedence not selected:** The default action is set to the selected FAP association. The `DefaultIcon` is the user-defined icon from this dialog.
-2. **No FAP default association is selected**
-   - **Copy Host Associations selected:** If a host default association exists it is set as the default and the host `DefaultIcon` is used. If there is no `DefaultIcon`, the FAP icon is used. If no host default action is found, the OS decides, and the FAP-defined icon is used.
-   - **Copy Host Associations not selected:** No default action is defined and the OS decides. The FAP-defined icon is used.
+FAP adds extension-specific context-menu verbs under `SystemFileAssociations` and uses volatile registry keys for every new association key and value. It does not replace Windows' default app choice or modify existing extension, `UserChoice`, `Applications`, `ShellNew`, or machine-wide keys. Configured per-file-type icons and Global Icons are used for these context-menu entries.
 
 ---
 
@@ -322,9 +294,7 @@ Shortcuts defined here show up in the system's **Send to →** context menu.
 
 Settings are stored per profile in `Data\settings\<profile>_assoc.ini`, `_state.ini`, `_types.ini` and `_sendto.ini`.
 
-Whether a profile's associations are active is tracked separately for each computer in `Data\Machine\data-<computername>.ini`. This prevents using the portable drive on another computer from making FAP think that the first computer's associations are already active there. On the first run after upgrading, an existing shared state is attributed to the first computer that loads that profile.
-
-When associations are added, FAP also saves that computer's applied association, file-type and SendTo INI files under `Data\Machine\Snapshots\<computername>\`. Removing associations uses those snapshots, so it can remove entries that were later deleted or changed in the shared profile.
+Association state is held in a volatile registry marker for the current Windows user; FAP no longer writes per-computer state files or new profile snapshots. Existing active per-computer installs are cleaned up from their old snapshots the first time that computer runs this version.
 
 | Control | Description |
 |---|---|
@@ -349,7 +319,7 @@ Click the **gear icon** at the bottom right of the main window (or **Settings** 
 | **Language** | Selects an installed locale-code language pack. A valid `PortableApps.comLocaleglibc` value takes precedence at startup; the choice is previewed immediately and applies to the main window title and translated controls. | `language=en_US` (locale code) |
 | **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark. The app custom-draws buttons, checkboxes and combo boxes on Windows 7–11; title bars, system menus and Windows-owned dialogs may still use the OS theme. | `theme=system \| light \| dark` |
 | **Add associations on start** | The associations of the last active profile are added automatically when FAP is started without command line arguments. | `addassociationonstart=true \| false` |
-| **Remove associations on exit** | The file associations are removed again when FAP is closed (Exit, close button, Windows shutdown). On by default. | `removeonexit=true \| false` |
+| **Association cleanup** | Mandatory. FAP removes its context-menu entries when it exits. Registry entries are volatile and are also discarded when Windows unloads the user's registry hive, including logoff, restart, and power loss. |
 | **Check for updates on startup** | Looks for a newer version in the background each time FAP starts (a message only appears when a newer version exists). The tray item **Check for updates** checks at any time (releases: `github.com/ShihabUddinX/FileAssociatorPortable`). | `checkupdateonstartup=true \| false` |
 | **Start minimized** | On: FAP starts minimized to the tray. Off: the main window is shown. | `startminimized=true \| false` |
 | **Disable splash screen** | No splash screen when FAP starts. | `DisableSplash=true` in `FileAssociatorPortable.ini` |
@@ -361,14 +331,13 @@ Values: `true`, `1`, `yes`, `on` = on; `false`, `0` or blank = off.
 [settings]
 theme=dark
 addassociationonstart=true
-removeonexit=true
 checkupdateonstartup=true
 startminimized=false
 closetotray=false
 language=en_US
 ```
 
-**Update from an older version:** the first time this version starts (no `settings.ini` yet) the old settings are taken over automatically: `theme` and `commandline=add_gui` (-> add associations on start + start minimized, and its profile name) from `profile.ini`, the per-profile *remove on close* state, and `DisableUpdateCheck=true` from `FileAssociatorPortable.ini`. The old `commandline` and `theme` lines are then removed from `profile.ini`.
+**Update from an older version:** the first time this version starts (no `settings.ini` yet) the old settings are taken over automatically: `theme` and `commandline=add_gui` (-> add associations on start + start minimized, and its profile name) from `profile.ini`, and `DisableUpdateCheck=true` from `FileAssociatorPortable.ini`. The old `removeonexit` option is ignored because cleanup is now mandatory. The old `commandline` and `theme` lines are then removed from `profile.ini`.
 
 > **Note:** Windows-owned message and file dialogs, scrollbars, and some system menus are not custom themed.
 
@@ -407,7 +376,7 @@ Left-click the tray icon to show the main window. Right-click it to access these
 | **Check for updates** | Checks online if a newer version of FAP is available (needs an internet connection). |
 | **Exit** | Close FAP. |
 
-*Add associations on start* and *Remove associations on exit* are in the [Settings](#settings) window.
+*Add associations on start* is in the [Settings](#settings) window. Removal on exit is mandatory.
 
 ---
 
@@ -421,7 +390,7 @@ Remember, this is a safety measure. Under normal circumstances, adding and remov
 
 ## Modes of operation
 
-If run directly, the program starts the GUI where you can add or remove associations, edit associations, file types and SendTo entries, or create a restore point. Depending on the setting **Remove associations on exit**, the file associations are removed when FAP is closed.
+If run directly, the program starts the GUI where you can add or remove associations, edit associations and SendTo entries, or create a restore point. FAP always removes its context-menu entries when it exits; Windows also discards volatile registry entries when the user's registry hive unloads. File-type default-handler editing and other persistent File Types changes are disabled.
 
 You can also run the program from the command line:
 
@@ -433,8 +402,8 @@ FileAssociatorPortable.exe <param1> <param2>
 
 | Value | Action |
 |---|---|
-| `add` | Adds the file associations, then exits. |
-| `add_gui` | Adds the file associations and starts the GUI minimized to the tray. |
+| `add` | Adds associations and keeps FAP running minimized to the tray; mandatory cleanup runs when FAP exits. |
+| `add_gui` | Same as `add`. |
 | `remove` | Removes the file associations, then exits. |
 
 `<param2>` is optional and must specify the profile to activate and use. It is ignored if `<param1>` is `remove`. If it is left out, the **last active profile** is used (the profile selected the last time FAP was used, stored as `active` in `Data\Settings\profile.ini`).
@@ -454,7 +423,7 @@ If FAP is already running, one command line parameter is available:
 
 | Value | Action |
 |---|---|
-| `exit` | Close the running instance of FAP. File associations are removed based on the setting *Remove associations on exit*. |
+| `exit` | Close the running instance of FAP. FAP always removes its temporary associations on exit. |
 
 > **Internal parameters:** `multi_open` and `bg_open` are used by context-menu entries created for `%%1`, Background and PortableApps.com environment forwarding. `multi_open_admin` and `bg_open_admin` are the same with **Run as Admin** (elevated start); `env_open` runs Recycle Bin entries with the environment. These are not meant to be started by hand.
 
@@ -474,16 +443,16 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 
 ## Known issues / notes
 
-- The product is displayed as FileAssociator Portable; the executable remains `FileAssociatorPortable.exe` (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. The registry entries now use the prefix `FAP_` (before: `PortableFileAssoc_` / `PFA_`). Entries added by the old version start the old exe and are not found by the new one: remove the associations with the old version first (or **Remove**, then **Add** once with the new exe).
-- Windows protects the default app choice for extensions on modern Windows. FAP preserves an existing `UserChoice` instead of removing it; the saved **Default FAP Association** is only used for the system's double-click action when Windows permits it. Change a protected default through Windows **Settings > Default apps**.
+- The product is displayed as FileAssociator Portable; the executable remains `FileAssociatorPortable.exe` (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. New registry verb keys use a private `FAPV_` prefix and are volatile. On first run after upgrading, FAP uses the old per-computer snapshots to remove legacy persistent entries for that computer.
+- FAP's temporary mode does not change file-type defaults or protected `UserChoice` data. Use Windows **Settings > Default apps** to change a default handler.
 - Windows 11 shows these registry-based context-menu entries under **Show more options**; native modern-menu integration is not implemented.
 - **Single file type** relies on the Windows verb setting `MultiSelectModel=Single`.
 - Mixed file-and-folder selections use the shared `AllFilesystemObjects` verb; FAP dispatches each item to its file or folder command.
 - Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed.
 - Background entries do not appear in virtual folders such as This PC or Control Panel.
-- File extension entries are also written to `SystemFileAssociations\.<ext>\shell`, so they show up even when Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4). Use **Remove File Associations** and **Add File Associations** once after updating.
+- File extension entries are written only to `SystemFileAssociations\.<ext>\shell`, so they show up even when Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4).
 - **Run as Admin** shows the Windows confirmation (UAC) every time the entry is used. It is not available for the Recycle Bin.
-- After updating FAP, use **Remove File Associations** and then **Add File Associations** once, so the new commands (`%%1`, Run as Admin, Folder Command, PortableApps.com environment forwarding) are written to the registry.
+- FAP uses volatile registry entries for context-menu associations; Windows discards them when the user's registry hive unloads. A process crash does not unload the hive, so a later FAP start first removes any leftover volatile entries.
 - FAP's own splash screen is suppressed when `PortableApps.comDisableSplash=true` is present. Associations added while FAP is running under the PortableApps.com Platform pass its language/locale variables to non-elevated context-menu apps through the process-local launcher. This does not modify system-wide environment settings.
 
 ---

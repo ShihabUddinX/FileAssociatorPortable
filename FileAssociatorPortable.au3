@@ -8,8 +8,8 @@
 #AutoIt3Wrapper_Res_Description=FileAssociator Portable
 #AutoIt3Wrapper_Res_ProductName=FileAssociator Portable
 #AutoIt3Wrapper_Res_CompanyName=ShihabUddinX
-#AutoIt3Wrapper_Res_Fileversion=3.0.1.0
-#AutoIt3Wrapper_Res_ProductVersion=3.0.1.0
+#AutoIt3Wrapper_Res_Fileversion=3.0.1.1
+#AutoIt3Wrapper_Res_ProductVersion=3.0.1.1
 #AutoIt3Wrapper_Res_LegalCopyright=Copyright (c) ShihabUddinX. Original work by Erik Pilsits
 #AutoIt3Wrapper_Res_LegalTrademarks=ShihabUddinX
 #AutoIt3Wrapper_Res_Field=Owner|ShihabUddinX
@@ -23,8 +23,8 @@
 #Obfuscator_Parameters=/sf=1 /sv=1 /om /cs=0 /cn=0
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 ; File properties (Details tab of the exe).  The #pragma lines work with Aut2Exe too, the AutoIt3Wrapper lines above only with SciTE4AutoIt.
-#pragma compile(FileVersion, 3.0.1.0)
-#pragma compile(ProductVersion, 3.0.1.0)
+#pragma compile(FileVersion, 3.0.1.1)
+#pragma compile(ProductVersion, 3.0.1.1)
 #pragma compile(FileDescription, FileAssociator Portable)
 #pragma compile(ProductName, FileAssociator Portable)
 #pragma compile(InternalName, FileAssociatorPortable)
@@ -63,7 +63,7 @@ Opt("TrayOnEventMode", 1) ; enable tray events
 Opt("MustDeclareVars", 1) ; must declare variables before use
 Opt("WinTitleMatchMode", 3) ; exact title match
 
-Global Const $version = "3.0.1.0"
+Global Const $version = "3.0.1.1"
 ; update checker (see "Update checker" region)
 Global Const $UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ShihabUddinX/FileAssociatorPortable/main/.github/version.pfa"
 Global Const $UPDATE_RELEASE_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/"
@@ -142,8 +142,11 @@ Global $machineName = StringRegExpReplace(@ComputerName, '[\\/:*?"<>|]', "_")
 If $machineName = "" Then $machineName = "unknown-machine"
 Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
 Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
+Global Const $volatilePrefix = "FAPV_6B5A2D91E84C_"
+Global Const $volatileStateKey = "HKCU\Software\Classes\" & $volatilePrefix & "State"
+Global $fLegacyCleanup = False, $fVolatileWriteFailed = False, $fExitCleanupAttempted = False
 Global $sPAEnv = "" ; encoded PortableApps.com environment values captured when associations are added
-Global $state, $iconchange, $rebuild, $onclose, $aMouse
+Global $state, $iconchange, $rebuild, $aMouse
 
 Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button4, $Button6, $Button8
 Global $nProfile, $nNew, $nClone, $nRename, $nRemove
@@ -152,8 +155,8 @@ Global $iThemeMode = 0, $fDark = False ; theme: 0 = system, 1 = light, 2 = dark
 Global $iBgCol = 0xF0F0F0, $iCtrlCol = 0xFFFFFF, $iTextCol = 0x000000, $iLightBg = 0xF0F0F0
 Global $rdGUI, $rdEdit, $rdClose, $fReadmeLoaded = False ; embedded Readme window
 Global $stCancel
-Global $nSettings, $stGUI, $stTheme, $stLanguage, $stAddStart, $stRemoveExit, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stDone
-Global $fSetAddStart = False, $fSetRemoveExit = True, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False ; Settings (settings.ini)
+Global $nSettings, $stGUI, $stTheme, $stLanguage, $stAddStart, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stDone
+Global $fSetAddStart = False, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False ; Settings (settings.ini)
 Global $sLanguageCode = "en_US", $sLanguageBeforeSettings = "en_US", $sLanguageName = "English (United States)"
 Global $sThemeBeforeSettings = "system", $fExiting = False
 Global $oLanguageStrings = 0, $oLanguageControlSources = 0, $oLanguageWindowSources = 0
@@ -206,7 +209,6 @@ GUIRegisterMsg(0x16, "_MY_WM_ENDSESSION") ; WM_ENDSESSION
 ; create missing directories
 If Not FileExists(@ScriptDir & "\Data\settings") Then DirCreate(@ScriptDir & "\Data\settings")
 If Not FileExists(@ScriptDir & "\Data\newitems") Then DirCreate(@ScriptDir & "\Data\newitems")
-If Not FileExists($machinedir) Then DirCreate($machinedir)
 
 ; convert old INIs
 If FileExists($settingsdir & "\assoc.ini") Then
@@ -226,6 +228,16 @@ Global $curProfile = IniRead($profileini, "profile", "active", "__error__")
 If $curProfile = "__error__" Or Not FileExists($settingsdir & "\" & $curProfile & "_assoc.ini") Then $curProfile = _GetNextProfile()
 Global $associni, $stateini, $typesini, $sendtoini
 _SetProfile($curProfile)
+_LegacyCleanupOtherProfiles()
+OnAutoItExitRegister("_CleanupAssociationsOnExit")
+If _RegKeyExists($volatileStateKey) Then
+	If _RemoveVolatileAssociations() Then
+		_DoSendToShortcuts(False)
+		_RefreshNow()
+	Else
+		_LanguageMsgBox(48, _LanguageText("Temporary association cleanup"), _LanguageText("Some previous temporary registry entries could not be removed."))
+	EndIf
+EndIf
 
 FileChangeDir(@ScriptDir) ; set working directory
 
@@ -266,13 +278,9 @@ Func _OperatingMode()
 			Exit
 		EndIf
 		Switch $arg1
-			Case "add_gui"
+			Case "add", "add_gui"
 				If $arg2 Then _SetProfile($arg2)
 				_InitAllGUIs("add_gui")
-			Case "add"
-				If $arg2 Then _SetProfile($arg2)
-				_FileAssociations("add")
-				Exit
 			Case "remove"
 				_FileAssociations("remove")
 				Exit
@@ -420,75 +428,147 @@ Func _ReadINISections()
 EndFunc
 
 Func _ReadStateINI()
-	; Association state is per profile and per computer; the profile INI keeps non-machine metadata.
-	Local $sMachineState = IniRead($machineini, $curProfile, "state", "")
-	If $sMachineState = "0" Or $sMachineState = "1" Then
-		$state = Number($sMachineState)
-	Else
-		; Older versions stored one shared state. Attribute it only to the first computer that loads it.
-		Local $sLegacyMachine = IniRead($stateini, "state", "legacy_machine", "")
-		If $sLegacyMachine = "" Then
-			$state = Number(IniRead($stateini, "state", "state", "0"))
-			If $state <> 1 Then $state = 0
-			IniWrite($stateini, "state", "legacy_machine", $machineName)
-		ElseIf StringLower($sLegacyMachine) = StringLower($machineName) Then
-			$state = Number(IniRead($stateini, "state", "state", "0"))
-			If $state <> 1 Then $state = 0
+	; New registrations are volatile and exist only while this user's registry hive is loaded.
+	$state = Number(_RegKeyExists($volatileStateKey))
+	$fLegacyCleanup = False
+	If Not $state Then
+		If IniRead($machineini, $curProfile, "state", "0") = "1" Then
+			$state = 1
+			$fLegacyCleanup = True
 		Else
-			$state = 0
+			Local $sLegacyMachine = StringLower(IniRead($stateini, "state", "legacy_machine", ""))
+			If ($sLegacyMachine = "" Or $sLegacyMachine = StringLower($machineName)) And _
+					IniRead($stateini, "state", "state", "0") = "1" Then
+				$state = 1
+				$fLegacyCleanup = True
+			EndIf
 		EndIf
-		If Not _WriteMachineState($state) Then Exit
 	EndIf
-	; Keep the legacy state value useful to older app versions without using it as this version's source of truth.
-	IniWrite($stateini, "state", "state", $state)
 	; get icon refresh setting, 0 = do not refresh (default)
 	$rebuild = Number(IniRead($stateini, "state", "refresh", "-1"))
 	If $rebuild = -1 Then
 		IniWrite($stateini, "state", "refresh", "0")
 		$rebuild = 0
 	EndIf
-	; OnClose: global setting "Remove associations on exit" (settings.ini), 1 = remove associations on exit (default)
-	$onclose = Number($fSetRemoveExit)
-EndFunc
-
-Func _WriteMachineState($iState)
-	If IniWrite($machineini, $curProfile, "state", $iState) = 0 Then
-		_LanguageMsgBox(16, "Error", "Could not save the machine-specific association state:" & @CRLF & $machineini)
-		Return False
-	EndIf
-	IniWrite($stateini, "state", "state", $iState)
-	$state = $iState
-	Return True
 EndFunc
 
 Func _MachineSnapshotPath($sSuffix)
 	Return $machineSnapshotDir & "\" & $curProfile & $sSuffix
 EndFunc
 
-Func _SaveMachineSnapshot()
-	Local $aSources[3] = [$associni, $typesini, $sendtoini]
-	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"]
-	Local $sTarget
-
-	If Not FileExists($machineSnapshotDir) Then
-		If DirCreate($machineSnapshotDir) = 0 Then
-			_LanguageMsgBox(16, "Error", "Could not create the machine snapshot folder:" & @CRLF & $machineSnapshotDir)
-			Return False
-		EndIf
-	EndIf
-	For $i = 0 To UBound($aSources) - 1
-		$sTarget = _MachineSnapshotPath($aSuffixes[$i])
-		If FileExists($aSources[$i]) Then
-			If FileCopy($aSources[$i], $sTarget, 1) = 0 Then
-				_LanguageMsgBox(16, "Error", "Could not save the machine association snapshot:" & @CRLF & $sTarget)
-				Return False
-			EndIf
-		ElseIf FileExists($sTarget) And FileDelete($sTarget) = 0 Then
-			_LanguageMsgBox(16, "Error", "Could not update the machine association snapshot:" & @CRLF & $sTarget)
-			Return False
+Func _LegacyCleanupCurrentProfile()
+	If Not $fLegacyCleanup Then Return
+	$state = 1
+	_RemoveLegacyAssociationData()
+	IniWrite($stateini, "state", "state", "0")
+	IniDelete($stateini, "state", "legacy_machine")
+	IniDelete($machineini, $curProfile)
+	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"], $i
+	For $i = 0 To UBound($aSuffixes) - 1
+		Local $sSnapshot = _MachineSnapshotPath($aSuffixes[$i])
+		If FileExists($sSnapshot) And Not FileDelete($sSnapshot) Then
+			_LanguageMsgBox(48, _LanguageText("Legacy registry cleanup"), _LanguageText("Could not delete the old snapshot file:") & @CRLF & $sSnapshot)
 		EndIf
 	Next
-	Return True
+	$state = 0
+	$fLegacyCleanup = False
+EndFunc
+
+Func _LegacyCleanupOtherProfiles()
+	If Not FileExists($machineini) Then Return
+	Local $aProfiles = IniReadSectionNames($machineini)
+	If @error Then Return
+	Local $sCurrentProfile = $curProfile, $sCurrentAssoc = $associni, $sCurrentState = $stateini
+	Local $sCurrentTypes = $typesini, $sCurrentSendTo = $sendtoini, $i
+	For $i = 1 To $aProfiles[0]
+		If $aProfiles[$i] = $sCurrentProfile Or IniRead($machineini, $aProfiles[$i], "state", "0") <> "1" Then ContinueLoop
+		$curProfile = $aProfiles[$i]
+		$associni = $settingsdir & "\" & $curProfile & "_assoc.ini"
+		$stateini = $settingsdir & "\" & $curProfile & "_state.ini"
+		$typesini = $settingsdir & "\" & $curProfile & "_types.ini"
+		$sendtoini = $settingsdir & "\" & $curProfile & "_sendto.ini"
+		$state = 1
+		$fLegacyCleanup = True
+		_LegacyCleanupCurrentProfile()
+	Next
+	$curProfile = $sCurrentProfile
+	$associni = $sCurrentAssoc
+	$stateini = $sCurrentState
+	$typesini = $sCurrentTypes
+	$sendtoini = $sCurrentSendTo
+	$state = Number(_RegKeyExists($volatileStateKey))
+EndFunc
+
+Func _RemoveLegacyAssociationData()
+	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $cmdFolder, $j, $sBase, $targetClass
+	Local $bFiles, $bFolders, $sRaw, $sAssocINI, $sTypesINI, $sSendToINI, $i
+
+	$sAssocINI = $associni
+	$sTypesINI = $typesini
+	$sSendToINI = $sendtoini
+	If FileExists(_MachineSnapshotPath("_assoc.ini")) Then
+		$associni = _MachineSnapshotPath("_assoc.ini")
+		$typesini = _MachineSnapshotPath("_types.ini")
+		$sendtoini = _MachineSnapshotPath("_sendto.ini")
+	EndIf
+	$section = _ReadINISections()
+	For $i = 1 To $section[0]
+		If Number(IniRead($associni, $section[$i], "disabled", $GUI_UNCHECKED)) = $GUI_CHECKED Then ContinueLoop
+		$mode = _SplitAssociationModes(IniRead($associni, $section[$i], "mode", ""))
+		$title = IniRead($associni, $section[$i], "title", "none")
+		If $section[$i] = "" Or $title = "none" Then ContinueLoop
+		$bFiles = _AssocFlag($section[$i], "files")
+		$bFolders = _AssocFlag($section[$i], "folders")
+		$cmdRaw = ""
+		$sRaw = IniRead($associni, $section[$i], "command", "")
+		If $sRaw <> "" Then $cmdRaw = _GetFullCommand($sRaw)
+		$cmdDrive = ""
+		$sRaw = IniRead($associni, $section[$i], "drivecommand", "")
+		If $sRaw <> "" Then $cmdDrive = _GetFullCommand($sRaw)
+		If $cmdDrive = "" Then $cmdDrive = $cmdRaw
+		$cmdFolder = ""
+		$sRaw = IniRead($associni, $section[$i], "foldercommand", "")
+		If $sRaw <> "" Then $cmdFolder = _GetFullCommand($sRaw)
+		If $cmdFolder = "" Then $cmdFolder = $cmdRaw
+		$sBase = "HKCU\Software\Classes\"
+		If $bFiles And $bFolders Then
+			_RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
+			_RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
+			_RegDeleteItem($sBase & "AllFilesystemObjects\shell", "FAP_" & $section[$i], $sBase & "AllFilesystemObjects")
+		Else
+			If $bFiles Then _RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
+			If $bFolders Then _RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
+		EndIf
+		If _AssocFlag($section[$i], "drives") Then _RegDeleteItem($sBase & "Drive\shell", "FAP_" & $section[$i], $sBase & "Drive")
+		If _AssocFlag($section[$i], "background") Then _RegDeleteItem($sBase & "Directory\Background\shell", "FAP_" & $section[$i], $sBase & "Directory")
+		If _AssocFlag($section[$i], "recycle") Then _
+				_RegDeleteItem($sBase & "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", $title, $sBase & "CLSID")
+		For $j = 1 To $mode[0]
+			If $mode[$j] = "" Then ContinueLoop
+			Switch StringLower($mode[$j])
+				Case "exe"
+					$targetClass = "exefile"
+				Case "com"
+					$targetClass = "comfile"
+				Case Else
+					$targetClass = "FAP_" & $mode[$j]
+			EndSwitch
+			_RegDeleteItem($sBase & $targetClass & "\shell", "FAP_" & $i & "_" & $j, "")
+			If StringLower($mode[$j]) <> "exe" And StringLower($mode[$j]) <> "com" Then _
+				_RegDeleteItem($sBase & "SystemFileAssociations\." & $mode[$j] & "\shell", "FAP_" & $i & "_" & $j, _
+						$sBase & "SystemFileAssociations\." & $mode[$j])
+		Next
+		Dim $aDefaultAssociations[1] = [0]
+		If $cmdRaw <> "" Then _AppKeyRestore(_GetExeName($cmdRaw))
+		If _AssocFlag($section[$i], "drives") And $cmdDrive <> $cmdRaw Then _AppKeyRestore(_GetExeName($cmdDrive))
+		If _AssocFlag($section[$i], "folders") And $cmdFolder <> $cmdRaw Then _AppKeyRestore(_GetExeName($cmdFolder))
+	Next
+	_RemoveFtypeSettings(True)
+	_RefreshNow()
+	_DoSendToShortcuts(False)
+	$associni = $sAssocINI
+	$typesini = $sTypesINI
+	$sendtoini = $sSendToINI
 EndFunc
 
 Func _PDRIVEToDrive($path)
@@ -1034,7 +1114,9 @@ Func _InitAllGUIs($guimode = "")
 	$globalBrowse = GUICtrlCreateButton("...", 650, 42, 32, 24)
 	$globalDefChk = GUICtrlCreateCheckbox("Global Default FAP Association", 10, 74, 450, 22, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Use the SELECTED association as the Default FAP Association (double-click action) of ALL its file types." & @CRLF & "Only available when an association is selected (not for All associations), and not for an association in a group." & @CRLF & "While it is on, no separate Default FAP Association can be chosen for these file types.")
-	$hTypeLV = _GUICtrlListView_Create($tGUI, "File Type|Association|Default FAP Association|Icon|Options", 10, 106, 880, 390, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
+	GUICtrlSetState($globalDefChk, $GUI_DISABLE)
+	GUICtrlCreateLabel(_LanguageText("Temporary mode: default handlers, Explorer New menu, extension hiding and host-association copies are disabled."), 10, 100, 880, 18)
+	$hTypeLV = _GUICtrlListView_Create($tGUI, "File Type|Association|Default FAP Association|Icon|Options", 10, 122, 880, 374, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
 	_GUICtrlListView_SetExtendedListViewStyle($hTypeLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 0, 110)
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 1, 200)
@@ -1043,6 +1125,7 @@ Func _InitAllGUIs($guimode = "")
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 4, 120)
 	$typeEditBtn = GUICtrlCreateButton("Edit", 10, 520, 120, 36, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Edit the selected file type (or double-click it).")
+	GUICtrlSetState($typeEditBtn, $GUI_DISABLE)
 	$donetypes = GUICtrlCreateButton("Done", 770, 520, 120, 36, $BS_MULTILINE)
 
 	; ---- editor window: the settings of one file type
@@ -1131,7 +1214,7 @@ Func _InitAllGUIs($guimode = "")
 #EndRegion ===== SendTo GUI
 
 #Region	===== Settings GUI
-	$stGUI = GUICreate("Settings", 460, 420, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
+	$stGUI = GUICreate("Settings", 460, 386, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
 	_AppGUIFont($stGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_SettingsCancel") ; close button (X) = Cancel
 	GUICtrlCreateLabel("Language:", 20, 20, 82, 24)
@@ -1146,22 +1229,20 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetColor(-1, 0x666666)
 	$stAddStart = GUICtrlCreateCheckbox("Add associations on start", 20, 98, 420, 26, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Add the associations of the active profile automatically when FAP starts.")
-	$stRemoveExit = GUICtrlCreateCheckbox("Remove associations on exit", 20, 132, 420, 26, $BS_MULTILINE)
-	_LanguageSetTip(-1, "Remove the associations again when FAP is closed.")
-	$stCheckUpd = GUICtrlCreateCheckbox("Check for updates on startup", 20, 166, 420, 26, $BS_MULTILINE)
+	$stCheckUpd = GUICtrlCreateCheckbox("Check for updates on startup", 20, 132, 420, 26, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Look for a newer version in the background each time FAP starts.")
-	$stStartMin = GUICtrlCreateCheckbox("Start minimized (to the tray)", 20, 200, 420, 26, $BS_MULTILINE)
+	$stStartMin = GUICtrlCreateCheckbox("Start minimized (to the tray)", 20, 166, 420, 26, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Off: the main window is shown when FAP starts.")
-	$stNoSplash = GUICtrlCreateCheckbox("Disable splash screen", 20, 234, 420, 26, $BS_MULTILINE)
+	$stNoSplash = GUICtrlCreateCheckbox("Disable splash screen", 20, 200, 420, 26, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Saved as DisableSplash=true in FileAssociatorPortable.ini (next to the exe).")
-	$stCloseTray = GUICtrlCreateCheckbox("Close button (X) minimizes to the tray", 20, 268, 420, 26, $BS_MULTILINE)
+	$stCloseTray = GUICtrlCreateCheckbox("Close button (X) minimizes to the tray", 20, 234, 420, 26, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Off: the close button exits FAP.")
-	$aMutedLbl[4][0] = GUICtrlCreateLabel("Done saves these settings. Cancel and the close button discard unsaved changes.", 20, 306, 420, 36)
+	$aMutedLbl[4][0] = GUICtrlCreateLabel("Done saves these settings. Cancel and the close button discard unsaved changes.", 20, 272, 420, 36)
 	$aMutedLbl[4][1] = 0x666666
 	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
-	$stDone = GUICtrlCreateButton("Done", 270, 360, 80, 36, $BS_MULTILINE)
-	$stCancel = GUICtrlCreateButton("Cancel", 360, 360, 80, 36, $BS_MULTILINE)
+	$stDone = GUICtrlCreateButton("Done", 270, 326, 80, 36, $BS_MULTILINE)
+	$stCancel = GUICtrlCreateButton("Cancel", 360, 326, 80, 36, $BS_MULTILINE)
 	GUICtrlSetOnEvent($stLanguage, "_LanguageEvent")
 	GUICtrlSetOnEvent($stTheme, "_ThemeEvent")
 	GUICtrlSetOnEvent($stDone, "_SettingsDone")
@@ -1236,6 +1317,7 @@ Func _SetProfile($profile = "")
 	$associni = $settingsdir & "\" & $curProfile & "_assoc.ini"
 	$typesini = $settingsdir & "\" & $curProfile & "_types.ini"
 	$sendtoini = $settingsdir & "\" & $curProfile & "_sendto.ini"
+	IniDelete($stateini, "state", "onclose")
 
 	; create new profile INI files
 	If Not FileExists($associni) Then
@@ -1271,6 +1353,7 @@ Func _SetProfile($profile = "")
 	; refresh everything
 	_InitTypesINI()
 	_ReadStateINI()
+	If $fLegacyCleanup Then _LegacyCleanupCurrentProfile()
 EndFunc
 
 Func _NewProfile()
@@ -2179,29 +2262,7 @@ Func _RefreshTypeLV(ByRef $aFtypes)
 EndFunc
 
 Func _TypeEdit()
-	Local $ext = _TypeSelected()
-	If $ext = "" Then
-		_LanguageMsgBox(0 + 64, "Edit File Type", "Select a file type in the list first.", 0, $tGUI)
-		Return
-	EndIf
-	; clear the editor, then load the file type
-	GUICtrlSetData($defassoclist, "")
-	GUICtrlSetState($hideext, $GUI_UNCHECKED)
-	GUICtrlSetState($copyhost, $GUI_UNCHECKED)
-	GUICtrlSetState($hostoverride, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
-	GUICtrlSetData($ftypeicon, "")
-	GUICtrlSetData($iconindex, "0")
-	GUICtrlSetState($showNewMenu, $GUI_UNCHECKED)
-	GUICtrlSetData($newMenuName, "")
-	GUICtrlSetState($useTemplate, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
-	GUICtrlSetData($templateFile, "")
-	GUICtrlSetState($templateFile, $GUI_DISABLE)
-	GUICtrlSetData($ftypelist, $ext)
-	$sTypeEdit = $ext
-	_FtypeChange()
-	WinSetTitle($teGUI, "", "Edit File Type - ." & $ext)
-	GUISetState(@SW_DISABLE, $tGUI)
-	GUISetState(@SW_SHOW, $teGUI)
+	_LanguageMsgBox(48, _LanguageText("File Types"), _LanguageText("Per-extension registry settings are disabled in temporary association mode."), 0, $tGUI)
 EndFunc
 
 Func _TypeDblClick()
@@ -2223,10 +2284,10 @@ Func _TypeCancel()
 EndFunc
 
 Func _GlobalSave()
-	; saves the Global Icon / Global Default FAP Association of the selected association (with Done).  False = not saved.
-	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $sGIcon = "", $fOn = _IsChk($globalChk), $fDef = _IsChk($globalDefChk)
+	; Saves the Global Icon. Default-handler overrides are disabled in volatile mode.
+	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $sGIcon = "", $fOn = _IsChk($globalChk)
 	Local $fOldOn = (Number(IniRead($associni, $sAssoc, "globaliconon", 0)) = 1), $sOldIcon = IniRead($associni, $sAssoc, "globalicon", "")
-	Local $fOldDef = (Number(IniRead($associni, $sAssoc, "globaldefault", 0)) = 1), $fChanged = False
+	Local $fChanged = False
 	If $sAssoc = "" Or $sAssoc = "(All associations)" Then Return True
 	If GUICtrlRead($globalIcon) <> "" Then
 		$sGIcon = _GetRelAssocIcon(GUICtrlRead($globalIcon), Number(GUICtrlRead($globalIdx)))
@@ -2243,12 +2304,7 @@ Func _GlobalSave()
 		If $sGIcon <> "" Then IniWrite($associni, $sAssoc, "globalicon", $sGIcon) ; kept for the next time it is switched on
 		IniDelete($associni, $sAssoc, "globaliconon")
 	EndIf
-	If $fDef Then
-		IniWrite($associni, $sAssoc, "globaldefault", "1")
-	Else
-		IniDelete($associni, $sAssoc, "globaldefault")
-	EndIf
-	If $fOn <> $fOldOn Or $fDef <> $fOldDef Or ($fOn And $sGIcon <> $sOldIcon) Then $fChanged = True
+	If $fOn <> $fOldOn Or ($fOn And $sGIcon <> $sOldIcon) Then $fChanged = True
 	If $fChanged And $state = 1 Then $iconchange = True ; only pending if associations currently active
 	Return True
 EndFunc
@@ -2423,7 +2479,6 @@ EndFunc
 Func _MY_WM_ENDSESSION($hWnd, $Msg, $wParam, $lParam)
 	#forceref $hWnd, $Msg, $lParam
 	If $wParam = 1 Then
-		$onclose = 1 ; remove associations in exit func
 		_Exit()
 	EndIf
 	Return 0 ; always return 0
@@ -2534,28 +2589,8 @@ Func _FtypeDefaultAssoc($sExt)
 EndFunc
 
 Func _GlobalDefaultUpdate()
-	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $bSel = ($sAssoc <> "" And $sAssoc <> "(All associations)")
-	Local $sExt = GUICtrlRead($ftypelist), $sForced = "", $sExclude = "", $bOk = ($bSel And Not _AssocInGroup($sAssoc))
-	If $bOk Then
-		GUICtrlSetState($globalDefChk, $GUI_ENABLE) ; only for a selected association
-	Else
-		_AssocSetChk($globalDefChk, False)
-		GUICtrlSetState($globalDefChk, $GUI_DISABLE)
-	EndIf
-	If $bOk And _IsChk($globalDefChk) Then
-		$sForced = $sAssoc
-	Else
-		If $bSel Then $sExclude = $sAssoc ; its Global Default is switched off in the window
-		If $sExt <> "" Then $sForced = _FtypeGlobalDefaultOwner($sExt, $sExclude) ; another association has it on
-	EndIf
-	If $sForced <> "" Then ; a Global Default applies: no separate Default FAP Association for the file type
-		GUICtrlSetData($defassoclist, "")
-		GUICtrlSetData($defassoclist, $sForced, $sForced)
-		GUICtrlSetState($defassoclist, $GUI_DISABLE)
-	Else
-		If $sExt <> "" Then _FtypeFillDefault($sExt)
-		GUICtrlSetState($defassoclist, $GUI_ENABLE)
-	EndIf
+	GUICtrlSetState($globalDefChk, $GUI_DISABLE)
+	GUICtrlSetState($defassoclist, $GUI_DISABLE)
 EndFunc
 
 Func _GlobalIconLoad($sAssoc)
@@ -2859,8 +2894,8 @@ Func _tGUIClose()
 	If $iconchange And $state = 1 Then ; if icons changed and active
 		If 6 = _LanguageMsgBox(4 + 32, "File Types", "Changes have been made while associations are active" & @CRLF & "and will be applied now.  Continue?", 0, $tGUI) Then
 			$iconchange = False
-			_RemoveFtypeSettings()
-			_WriteFtypeSettings()
+			_FileAssociations("remove")
+			_FileAssociations("add")
 			_RefreshNow()
 		Else
 			Return
@@ -3132,6 +3167,7 @@ Func _IsOwnFtype($sFtype)
 EndFunc
 
 Func _WriteFtypeSettings()
+	Return ; Volatile mode never changes persistent file-type or default-handler registry data.
 	Local $aExts = IniReadSectionNames($typesini)
 	If IsArray($aExts) Then
 		For $i = 1 To $aExts[0]
@@ -3420,16 +3456,19 @@ Func _DoSendToShortcuts($fAdd = True)
 EndFunc
 
 Func _FileAssociations($work)
-	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $command, $bSingle, $j, $icon, $verbKey, $targetClass, $sRaw, $sBase
+	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $command, $bSingle, $j, $icon, $extIcon, $sFtypeIcon, $verbKey, $targetClass, $sRaw, $sBase
 	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon, $sRecycleCommand, $sMixedCommand
 	Local $sAssocINI, $sTypesINI, $sSendToINI
 
 	Switch $work
 		Case "add" ; add context menu entries
 			If $state = 1 Then Return ; don't do anything if already installed
-			If Not _SaveMachineSnapshot() Then Return
-			; write state data and set variable
-			If Not _WriteMachineState(1) Then Return
+			$fVolatileWriteFailed = False
+			If Not _RegEnsureVolatileKey($volatileStateKey) Or RegWrite($volatileStateKey, "Profile", "REG_SZ", $curProfile) = 0 Then
+				_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the temporary registry state. No associations were added."))
+				Return
+			EndIf
+			$state = 1
 			$oGrp = 0 ; group submenus are written once per run
 			$sPAEnv = _PAEnvEncode() ; values supplied by the PortableApps.com Platform for child applications
 			$section = _ReadINISections()
@@ -3487,11 +3526,13 @@ Func _FileAssociations($work)
 				If $bRecycle Then
 					$sRecycleCommand = _RegCommand($cmdRaw)
 					If $sPAEnv <> "" And Not StringInStr($cmdRaw, "%%1") Then $sRecycleCommand = _RegCommandEnv($cmdRaw)
-					_WriteVerb(_GroupVerbKey($sBase & "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", $title, $sGroup, $sGroupIcon, False), $title, $sRecycleCommand, $icon)
+					_WriteVerb(_GroupVerbKey($sBase & "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", _
+							"Recycle_" & $section[$i], $sGroup, $sGroupIcon, False), $title, $sRecycleCommand, $icon)
 				EndIf
 				; file extensions
 				For $j = 1 To $mode[0]
 					If $mode[$j] = "" Then ContinueLoop ; no blank extension
+					$extIcon = $icon
 					; EXE/COM get a context-menu verb on their existing Windows class.
 					; This does not replace or modify their default open action.
 					Switch StringLower($mode[$j])
@@ -3500,104 +3541,45 @@ Func _FileAssociations($work)
 						Case "com"
 							$targetClass = "comfile"
 						Case Else
-							$targetClass = "FAP_" & $mode[$j]
+							$targetClass = ""
+							$sFtypeIcon = _FtypeIconRaw($mode[$j])
+							If $sFtypeIcon <> "" Then $extIcon = _GetFullIcon($sFtypeIcon)
 					EndSwitch
-					; write association data
-					$verbKey = _GroupVerbKey($sBase & $targetClass & "\shell", "FAP_" & $i & "_" & $j, $sGroup, $sGroupIcon, $bSingle)
-					_WriteVerb($verbKey, $title, $command, $icon, $bSingle)
-					; Also write the same verb to SystemFileAssociations\.ext.  Windows ignores the .ext -> FAP_ext
-					; link when the user has a default app chosen (FileExts\.ext\UserChoice, usual for mp3, mp4, ...), so the verb
-					; in the FAP_ext class would not be shown.  SystemFileAssociations is always merged into the menu.
-					If StringLower($mode[$j]) <> "exe" And StringLower($mode[$j]) <> "com" Then _
-						_WriteVerb(_GroupVerbKey($sBase & "SystemFileAssociations\." & $mode[$j] & "\shell", "FAP_" & $i & "_" & $j, $sGroup, $sGroupIcon, $bSingle), $title, $command, $icon, $bSingle)
+					If $targetClass <> "" Then
+						$verbKey = _GroupVerbKey($sBase & $targetClass & "\shell", "Entry_" & $i & "_" & $j, $sGroup, $sGroupIcon, $bSingle)
+						_WriteVerb($verbKey, $title, $command, $extIcon, $bSingle)
+					Else
+						; SystemFileAssociations adds the menu item without changing the extension's default handler.
+						$verbKey = _GroupVerbKey($sBase & "SystemFileAssociations\." & $mode[$j] & "\shell", _
+								"Entry_" & $i & "_" & $j, $sGroup, $sGroupIcon, $bSingle)
+						_WriteVerb($verbKey, $title, $command, $extIcon, $bSingle)
+					EndIf
 					; Only normal extensions are listed as configurable FAP file types.
 					If StringLower($mode[$j]) <> "exe" And StringLower($mode[$j]) <> "com" And $sGroup = "" Then ; (entries in a group have no top level verb: no default action)
 						$aDefaultAssociations[0] += 1
 						_ArrayAdd($aDefaultAssociations, $mode[$j] & "," & $section[$i] & ",FAP_" & $i & "_" & $j)
 					EndIf
 				Next
-				; backup Applications keys
-				If $cmdRaw <> "" Then _AppKeyBackup(_GetExeName($cmdRaw))
-				If $bDrives And $cmdDrive <> $cmdRaw Then _AppKeyBackup(_GetExeName($cmdDrive))
-				If $bFolders And $cmdFolder <> $cmdRaw Then _AppKeyBackup(_GetExeName($cmdFolder))
 			Next
-			_WriteFtypeSettings()
+			If $fVolatileWriteFailed Then
+				If _RemoveVolatileAssociations() Then
+					_DoSendToShortcuts(False)
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be created. Partial associations were removed."))
+				Else
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be created or removed. Please use Remove File Associations before retrying."))
+				EndIf
+				Return
+			EndIf
 			_RefreshNow()
 			_DoSendToShortcuts()
 		Case "remove" ; remove context menu entries
-			If $state = 0 Then Return ; don't do anything if not installed
-			; change state status
-			If Not _WriteMachineState(0) Then Return
-			; Use the exact profile data applied on this computer, even if the portable profile has since changed.
-			$sAssocINI = $associni
-			$sTypesINI = $typesini
-			$sSendToINI = $sendtoini
-			If FileExists(_MachineSnapshotPath("_assoc.ini")) Then
-				$associni = _MachineSnapshotPath("_assoc.ini")
-				$typesini = _MachineSnapshotPath("_types.ini")
-				$sendtoini = _MachineSnapshotPath("_sendto.ini")
+			If $state = 0 And Not _RegKeyExists($volatileStateKey) Then Return
+			If Not _RemoveVolatileAssociations() Then
+				_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be removed. They will be retried on the next FAP start."))
+				Return
 			EndIf
-			$section = _ReadINISections()
-			For $i = 1 To $section[0]
-				If Number(IniRead($associni, $section[$i], "disabled", $GUI_UNCHECKED)) = $GUI_CHECKED Then ContinueLoop ; disabled association
-				$mode = _SplitAssociationModes(IniRead($associni, $section[$i], "mode", "")) ; file extensions
-				$title = IniRead($associni, $section[$i], "title", "none")
-				If $section[$i] = "" Or $title = "none" Then ContinueLoop ; if any errors reading INI, goto next section
-				$bFiles = _AssocFlag($section[$i], "files")
-				$bFolders = _AssocFlag($section[$i], "folders")
-				$cmdRaw = ""
-				$sRaw = IniRead($associni, $section[$i], "command", "")
-				If $sRaw <> "" Then $cmdRaw = _GetFullCommand($sRaw)
-				$cmdDrive = ""
-				$sRaw = IniRead($associni, $section[$i], "drivecommand", "")
-				If $sRaw <> "" Then $cmdDrive = _GetFullCommand($sRaw)
-				If $cmdDrive = "" Then $cmdDrive = $cmdRaw
-				$cmdFolder = ""
-				$sRaw = IniRead($associni, $section[$i], "foldercommand", "")
-				If $sRaw <> "" Then $cmdFolder = _GetFullCommand($sRaw)
-				If $cmdFolder = "" Then $cmdFolder = $cmdRaw
-				$sBase = "HKCU\Software\Classes\"
-				If $bFiles And $bFolders Then
-					; remove legacy per-class entries as well as the shared mixed-selection verb
-					_RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
-					_RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
-					_RegDeleteItem($sBase & "AllFilesystemObjects\shell", "FAP_" & $section[$i], $sBase & "AllFilesystemObjects")
-				Else
-					If $bFiles Then _RegDeleteItem($sBase & "*\shell", "FAP_" & $section[$i], $sBase & "*")
-					If $bFolders Then _RegDeleteItem($sBase & "Directory\shell", "FAP_" & $section[$i], $sBase & "Directory")
-				EndIf
-				If _AssocFlag($section[$i], "drives") Then _RegDeleteItem($sBase & "Drive\shell", "FAP_" & $section[$i], $sBase & "Drive")
-				If _AssocFlag($section[$i], "background") Then _RegDeleteItem($sBase & "Directory\Background\shell", "FAP_" & $section[$i], $sBase & "Directory")
-				If _AssocFlag($section[$i], "recycle") Then _
-						_RegDeleteItem($sBase & "CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", $title, $sBase & "CLSID")
-				For $j = 1 To $mode[0]
-					If $mode[$j] = "" Then ContinueLoop
-					Switch StringLower($mode[$j])
-						Case "exe"
-							$targetClass = "exefile"
-						Case "com"
-							$targetClass = "comfile"
-						Case Else
-							$targetClass = "FAP_" & $mode[$j]
-					EndSwitch
-					_RegDeleteItem($sBase & $targetClass & "\shell", "FAP_" & $i & "_" & $j, "")
-					If StringLower($mode[$j]) <> "exe" And StringLower($mode[$j]) <> "com" Then _
-						_RegDeleteItem($sBase & "SystemFileAssociations\." & $mode[$j] & "\shell", "FAP_" & $i & "_" & $j, _
-								$sBase & "SystemFileAssociations\." & $mode[$j]) ; also removes the empty parent keys
-				Next
-				; reset default association array
-				Dim $aDefaultAssociations[1] = [0]
-				; restore Applications keys
-				If $cmdRaw <> "" Then _AppKeyRestore(_GetExeName($cmdRaw))
-				If _AssocFlag($section[$i], "drives") And $cmdDrive <> $cmdRaw Then _AppKeyRestore(_GetExeName($cmdDrive))
-				If _AssocFlag($section[$i], "folders") And $cmdFolder <> $cmdRaw Then _AppKeyRestore(_GetExeName($cmdFolder))
-			Next
-			_RemoveFtypeSettings(True)
 			_RefreshNow()
 			_DoSendToShortcuts(False)
-			$associni = $sAssocINI
-			$typesini = $sTypesINI
-			$sendtoini = $sSendToINI
 		Case Else ; invalid commandline
 			_LanguageMsgBox(16, "Error", "Invalid argument.")
 			Exit
@@ -3615,13 +3597,104 @@ Func _Exit()
 	AdlibUnRegister("_AssocDblClick")
 	AdlibUnRegister("_TypeDblClick")
 	AdlibUnRegister("_ShowFromSecondInstance")
-	If $onclose = 1 Then _FileAssociations("remove") ; remove entries
+	_CleanupAssociationsOnExit()
 	; reset original listview window procedure and free the callback
 	If $oldWndProc Then _WinAPI_SetWindowLong($hsLV, $GWL_WNDPROC, $oldWndProc)
 	If $pWndProc Then DllCallbackFree($pWndProc)
 	If $hThemeProc Then DllCallbackFree($hThemeProc)
 	_ProfileIconsFree()
 	Exit
+EndFunc
+
+Func _CleanupAssociationsOnExit($iExitCode = 0, $iExitMethod = 0)
+	#forceref $iExitCode, $iExitMethod
+	If $fExitCleanupAttempted Then Return
+	$fExitCleanupAttempted = True
+	If $state = 1 Or _RegKeyExists($volatileStateKey) Then _FileAssociations("remove")
+EndFunc
+
+Func _VolatileRegWrite($sKey, $sValue = "", $sType = "REG_SZ", $sData = "")
+	If Not _VolatileEnsureTrackedKey($sKey) Then
+		$fVolatileWriteFailed = True
+		Return False
+	EndIf
+	If RegWrite($sKey, $sValue, $sType, $sData) = 0 Then
+		$fVolatileWriteFailed = True
+		Return False
+	EndIf
+	Return True
+EndFunc
+
+Func _VolatileEnsureTrackedKey($sKey)
+	Local $aParts = StringSplit($sKey, "\"), $sCurrent = "", $i, $sName, $bInsideTaggedKey = False
+	If @error Or $aParts[0] < 2 Then Return False
+	$sCurrent = $aParts[1]
+	For $i = 2 To $aParts[0]
+		$sCurrent &= "\" & $aParts[$i]
+		$sName = $aParts[$i]
+		If Not _RegKeyExists($sCurrent) Then
+			If Not $bInsideTaggedKey And StringLeft($sName, StringLen($volatilePrefix)) <> $volatilePrefix Then
+				Local $iCount = Number(RegRead($volatileStateKey, "CreatedCount")) + 1
+				If RegWrite($volatileStateKey, "CreatedKey_" & $iCount, "REG_SZ", $sCurrent) = 0 Or _
+						RegWrite($volatileStateKey, "CreatedCount", "REG_DWORD", $iCount) = 0 Then Return False
+			EndIf
+			If Not _RegEnsureVolatileKey($sCurrent) Then Return False
+		EndIf
+		If StringLeft($sName, StringLen($volatilePrefix)) = $volatilePrefix Then $bInsideTaggedKey = True
+	Next
+	Return True
+EndFunc
+
+Func _RemoveVolatileChildren($sParent)
+	If Not _RegKeyExists($sParent) Then Return True
+	Local $i = 1, $sName, $iPrefix = StringLen($volatilePrefix), $bOk = True
+	While 1
+		$sName = RegEnumKey($sParent, $i)
+		If @error Then ExitLoop
+		If StringLeft($sName, $iPrefix) = $volatilePrefix Then
+			If RegDelete($sParent & "\" & $sName) = 0 Then
+				$bOk = False
+				$i += 1
+			EndIf
+		Else
+			$i += 1
+		EndIf
+	WEnd
+	Return $bOk
+EndFunc
+
+Func _RemoveVolatileAssociations()
+	Local $aShellRoots[8] = [ _
+			"HKCU\Software\Classes\AllFilesystemObjects\shell", _
+			"HKCU\Software\Classes\*\shell", _
+			"HKCU\Software\Classes\Directory\shell", _
+			"HKCU\Software\Classes\Drive\shell", _
+			"HKCU\Software\Classes\Directory\Background\shell", _
+			"HKCU\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell", _
+			"HKCU\Software\Classes\exefile\shell", _
+			"HKCU\Software\Classes\comfile\shell"]
+	Local $bOk = True, $i, $sExt, $sSFA = "HKCU\Software\Classes\SystemFileAssociations"
+	Local $iCreatedCount = Number(RegRead($volatileStateKey, "CreatedCount")), $sCreatedKey
+	For $i = 0 To UBound($aShellRoots) - 1
+		If Not _RemoveVolatileChildren($aShellRoots[$i]) Then $bOk = False
+	Next
+	$i = 1
+	While 1
+		$sExt = RegEnumKey($sSFA, $i)
+		If @error Then ExitLoop
+		If Not _RemoveVolatileChildren($sSFA & "\" & $sExt & "\shell") Then $bOk = False
+		$i += 1
+	WEnd
+	For $i = $iCreatedCount To 1 Step -1
+		$sCreatedKey = RegRead($volatileStateKey, "CreatedKey_" & $i)
+		If $sCreatedKey <> "" And _RegKeyExists($sCreatedKey) And _RegKeyEmpty($sCreatedKey) Then
+			If RegDelete($sCreatedKey) = 0 Then $bOk = False
+		EndIf
+	Next
+	If $bOk And _RegKeyExists($volatileStateKey) And RegDelete($volatileStateKey) = 0 Then $bOk = False
+	$state = 0
+	If Not $bOk Then $state = 1
+	Return $bOk
 EndFunc
 #EndRegion Main Functions
 
@@ -3844,21 +3917,18 @@ EndFunc
 Func _GroupVerbKey($sShellKey, $sItem, $sGroup, $sGroupIcon, $bSingle)
 	; registry key of one entry.  Without a group: <shell>\<entry>.  With a group the entry is inside the submenu verb
 	; <shell>\FAPGroup_<name>\shell\<entry>; the submenu verb is written the first time it is needed.
-	If $sGroup = "" Then Return $sShellKey & "\" & $sItem
-	Local $sParent = $sShellKey & "\FAPGroup_" & _RegSafeName($sGroup)
+	Local $sEntry = $volatilePrefix & _RegSafeName($sItem)
+	If $sGroup = "" Then Return $sShellKey & "\" & $sEntry
+	Local $sParent = $sShellKey & "\" & $volatilePrefix & "Group_" & _RegSafeName($sGroup)
 	If Not IsObj($oGrp) Then $oGrp = ObjCreate("Scripting.Dictionary")
 	If Not $oGrp.Exists($sParent) Then
-		RegWrite($sParent, "MUIVerb", "REG_SZ", $sGroup)
-		RegWrite($sParent, "SubCommands", "REG_SZ", "") ; empty: the entries are in the "shell" subkey of this verb
+		_VolatileRegWrite($sParent, "MUIVerb", "REG_SZ", $sGroup)
+		_VolatileRegWrite($sParent, "SubCommands", "REG_SZ", "") ; empty: the entries are in the "shell" subkey of this verb
 		If $sGroupIcon <> "" Then
-			RegWrite($sParent, "Icon", "REG_SZ", $sGroupIcon)
-		Else
-			RegDelete($sParent, "Icon")
+			_VolatileRegWrite($sParent, "Icon", "REG_SZ", $sGroupIcon)
 		EndIf
 		If $bSingle Then
-			RegWrite($sParent, "MultiSelectModel", "REG_SZ", "Single")
-		Else
-			RegDelete($sParent, "MultiSelectModel")
+			_VolatileRegWrite($sParent, "MultiSelectModel", "REG_SZ", "Single")
 		EndIf
 		$oGrp.Add($sParent, $bSingle)
 	ElseIf Not $bSingle Then
@@ -3867,7 +3937,7 @@ Func _GroupVerbKey($sShellKey, $sItem, $sGroup, $sGroupIcon, $bSingle)
 			$oGrp.Item($sParent) = False
 		EndIf
 	EndIf
-	Return $sParent & "\shell\" & $sItem
+	Return $sParent & "\shell\" & $sEntry
 EndFunc
 
 Func _RegDeleteItem($sShellKey, $sItem, $sStopKey)
@@ -4038,19 +4108,11 @@ Func _MigrateFolderCmd()
 EndFunc
 
 Func _WriteVerb($verbKey, $title, $command, $icon, $bSingleOnly = False)
-	RegWrite($verbKey, "", "REG_SZ", $title)
-	If $bSingleOnly Then
-		RegWrite($verbKey, "MultiSelectModel", "REG_SZ", "Single") ; hidden when several items are selected
-	Else
-		RegDelete($verbKey, "MultiSelectModel")
-	EndIf
-	RegWrite($verbKey & "\command", "", "REG_SZ", $command)
+	_VolatileRegWrite($verbKey, "", "REG_SZ", $title)
+	If $bSingleOnly Then _VolatileRegWrite($verbKey, "MultiSelectModel", "REG_SZ", "Single")
+	_VolatileRegWrite($verbKey & "\command", "", "REG_SZ", $command)
 	; Windows shell verbs support an Icon value on the verb key.
-	If $icon <> "" Then
-		RegWrite($verbKey, "Icon", "REG_SZ", $icon)
-	Else
-		RegDelete($verbKey, "Icon")
-	EndIf
+	If $icon <> "" Then _VolatileRegWrite($verbKey, "Icon", "REG_SZ", $icon)
 EndFunc
 
 Func _RegDeleteVerb($sVerbKey, $sStopKey)
@@ -4351,7 +4413,7 @@ Func _MultiQueueRun($sTemplate, $sEnvHex, $sList, $bAdmin = False)
 	If Not @error And $aErr[0] = 183 Then Return ; ERROR_ALREADY_EXISTS: another process is collecting
 
 	While 1
-		; wait until no new file has been published for 1500 ms (max 30 s)
+		; wait for a short quiet period after sibling processes publish files (max 30 s)
 		$iLast = -1
 		$hQuiet = TimerInit()
 		$hTotal = TimerInit()
@@ -4360,7 +4422,7 @@ Func _MultiQueueRun($sTemplate, $sEnvHex, $sList, $bAdmin = False)
 			If $iCount <> $iLast Then
 				$iLast = $iCount
 				$hQuiet = TimerInit()
-			ElseIf TimerDiff($hQuiet) >= 1500 Then
+			ElseIf TimerDiff($hQuiet) >= 400 Then
 				ExitLoop
 			EndIf
 			Sleep(50)
@@ -5169,7 +5231,6 @@ EndFunc
 ; Settings window (gear icon).  Saved in Data\settings\settings.ini, section [settings]:
 ;     theme=system | light | dark
 ;     addassociationonstart=true / false     add the associations when FAP starts (without command line arguments)
-;     removeonexit=true / false              remove the associations when FAP is closed
 ;     checkupdateonstartup=true / false      look for a new version in the background when FAP starts
 ;     startminimized=true / false            true = start minimized to the tray, false = show the main window
 ;     closetotray=true / false               true = the close button (X) minimizes to the tray
@@ -5504,26 +5565,24 @@ Func _SettingsLoad()
 	$fDarkApi = (_OSBuildAtLeast(18362) And _SettingGet("darkmodeapi", True))
 	$fDwmDark = (_OSBuildAtLeast(17763) And _SettingGet("darkmodeapi", True)) ; dark title bar
 	$fSetAddStart = _SettingGet("addassociationonstart", False)
-	$fSetRemoveExit = _SettingGet("removeonexit", True)
 	$fSetCheckUpd = _SettingGet("checkupdateonstartup", True)
 	$fSetStartMin = _SettingGet("startminimized", False)
 	$fSetCloseTray = _SettingGet("closetotray", False)
 	$sLanguageCode = IniRead($settingsini, "settings", "language", "en_US")
-	$onclose = Number($fSetRemoveExit)
+	IniDelete($settingsini, "settings", "removeonexit")
 EndFunc
 
 Func _SettingsMigrate()
 	; First start with settings.ini: take over the settings of older versions so nothing is lost by the update.
 	;   profile.ini  [profile] theme=            -> theme
 	;   profile.ini  [profile] commandline=add_gui [profile]  -> addassociationonstart + startminimized (+ active profile)
-	;   <profile>_state.ini [state] onclose=     -> removeonexit   (it used to be saved per profile)
 	;   <exe name>.ini DisableUpdateCheck=true   -> checkupdateonstartup=false
 	; The old commandline / theme lines are removed from profile.ini.
 	If FileExists($settingsini) Then Return
 	Local $sTheme = IniRead($profileini, "profile", "theme", "system")
 	Local $sCmd = StringStripWS(IniRead($profileini, "profile", "commandline", ""), 3)
 	Local $sProf = IniRead($profileini, "profile", "active", "")
-	Local $bAdd = False, $bMin = False, $bRemove = True, $bUpd = True, $sMode = $sCmd, $sArg = "", $iSp, $iOld
+	Local $bAdd = False, $bMin = False, $bUpd = True, $sMode = $sCmd, $sArg = "", $iSp
 	If $sCmd <> "" Then
 		$iSp = StringInStr($sCmd, " ")
 		If $iSp > 0 Then
@@ -5539,15 +5598,10 @@ Func _SettingsMigrate()
 			EndIf
 		EndIf
 	EndIf
-	If $sProf <> "" Then
-		$iOld = Number(IniRead($settingsdir & "\" & $sProf & "_state.ini", "state", "onclose", "-1"))
-		If $iOld = 0 Then $bRemove = False
-	EndIf
 	If _ExeIniFlag("DisableUpdateCheck") Then $bUpd = False
 	If $sTheme <> "light" And $sTheme <> "dark" Then $sTheme = "system"
 	IniWrite($settingsini, "settings", "theme", $sTheme)
 	_SettingSet("addassociationonstart", $bAdd)
-	_SettingSet("removeonexit", $bRemove)
 	_SettingSet("checkupdateonstartup", $bUpd)
 	_SettingSet("startminimized", $bMin)
 	_SettingSet("closetotray", False)
@@ -5561,7 +5615,6 @@ Func _SettingsSync()
 	GUICtrlSetState($stTheme, $GUI_ENABLE)
 	GUICtrlSetState($aMutedLbl[5][0], $GUI_SHOW)
 	_AssocSetChk($stAddStart, $fSetAddStart)
-	_AssocSetChk($stRemoveExit, $fSetRemoveExit)
 	_AssocSetChk($stCheckUpd, $fSetCheckUpd)
 	_AssocSetChk($stStartMin, $fSetStartMin)
 	_AssocSetChk($stNoSplash, _ExeIniFlag("DisableSplash"))
@@ -5570,18 +5623,15 @@ EndFunc
 
 Func _SettingsSave()
 	$fSetAddStart = _IsChk($stAddStart)
-	$fSetRemoveExit = _IsChk($stRemoveExit)
 	$fSetCheckUpd = _IsChk($stCheckUpd)
 	$fSetStartMin = _IsChk($stStartMin)
 	$fSetCloseTray = _IsChk($stCloseTray)
 	_SettingSet("addassociationonstart", $fSetAddStart)
-	_SettingSet("removeonexit", $fSetRemoveExit)
 	_SettingSet("checkupdateonstartup", $fSetCheckUpd)
 	_SettingSet("startminimized", $fSetStartMin)
 	_SettingSet("closetotray", $fSetCloseTray)
 	IniWrite($settingsini, "settings", "language", $sLanguageCode)
 	IniWrite($settingsini, "settings", "theme", _ThemeModeName())
-	$onclose = Number($fSetRemoveExit)
 	If _IsChk($stNoSplash) <> _ExeIniFlag("DisableSplash") Then _ExeIniSet("DisableSplash", _IsChk($stNoSplash))
 	$sLanguageBeforeSettings = $sLanguageCode
 	Return True
@@ -5732,7 +5782,7 @@ EndFunc
 #Region Update checker
 ;=======================================================================================
 ; Update checker.  Reads the latest version from .github/version.pfa (GitHub, main branch), the file only contains the
-; version number (ie 3.0.1.0).  If it is newer than the running version, a message offers the release page
+; version number (ie 3.0.1.1).  If it is newer than the running version, a message offers the release page
 ;   https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/<version>
 ; Source 1 is the GitHub API (changes show up within seconds), source 2 is raw.githubusercontent.com (fallback, GitHub
 ; caches that for about 5 minutes).  The request is asynchronous (the program does not wait for the network), the main
@@ -5844,7 +5894,7 @@ Func _UpdateFinish($bOK, $sLatest)
 EndFunc
 
 Func _VersionIsNewer($sNew, $sCur)
-	; True if version $sNew (ie 3.0.1.0) is higher than $sCur, compared number by number
+	; True if version $sNew (ie 3.0.1.1) is higher than $sCur, compared number by number
 	Local $a = StringSplit($sNew, "."), $b = StringSplit($sCur, "."), $i, $x, $y
 	For $i = 1 To 4
 		$x = 0
@@ -6160,11 +6210,13 @@ Func _ReadmeText()
 	$s &= "README.TXT" & @CRLF
 	$s &= "==========" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "FileAssociator Portable  (version 3.0.1.0)   (formerly PortableFileAssociator)" & @CRLF
+	$s &= "FileAssociator Portable  (version 3.0.1.1)   (formerly PortableFileAssociator)" & @CRLF
 	$s &= "Take your file associations with you.  Open local files with your portable applications." & @CRLF
-	$s &= "Version 3.0.1.0 wraps translated button captions and localizes the main window title." & @CRLF
-	$s &= "Per-machine association snapshots, portable app-local environment forwarding, Unicode language packs," & @CRLF
-	$s &= "and Windows 7-11 Light and Dark themes are also supported." & @CRLF
+	$s &= "Version 3.0.1.1 reduces the wait before multi-file associations launch." & @CRLF
+	$s &= "Context-menu registrations use volatile registry keys and are always removed when FAP exits. Windows also" & @CRLF
+	$s &= "discards them when the user hive unloads. Persistent File Types edits are disabled." & @CRLF
+	$s &= "Portable app-local environment forwarding, Unicode language packs, and Windows 7-11 Light and Dark themes" & @CRLF
+	$s &= "are also supported." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner / Trademark:  ShihabUddinX" & @CRLF
 	$s &= "Original work by Erik Pilsits." & @CRLF
@@ -6174,11 +6226,11 @@ Func _ReadmeText()
 	$s &= "============" & @CRLF
 	$s &= "Add File Associations    = Writes all enabled associations of the active profile to the registry (HKCU only)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Remove File Associations = Removes them again and restores what was backed up." & @CRLF
+	$s &= "Remove File Associations = Removes FAP's active context-menu entries and SendTo shortcuts." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Configuration:" & @CRLF
 	$s &= "   Associations = Opens the association editor (context-menu entries)." & @CRLF
-	$s &= "   File Types   = Opens the file type editor (icons, defaults, ""New"" menu)." & @CRLF
+	$s &= "   File Types   = Lists associated extensions and configures Global Icons." & @CRLF
 	$s &= "   SendTo       = Opens the SendTo editor." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "System Restore:" & @CRLF
@@ -6186,10 +6238,10 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "Profile  = Profile selection and the profile buttons (see ""Profile"" below)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Settings = The gear icon at the bottom right opens the Settings window: theme, start and exit options," & @CRLF
-	$s &= "           update check, splash screen (see ""Settings"" below)." & @CRLF
+	$s &= "Settings = The gear icon at the bottom right opens the Settings window: theme, startup, update, splash-screen" & @CRLF
+	$s &= "           and close-to-tray options (see ""Settings"" below)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Version  = The version number (ie v3.0.1.0) is shown at the bottom left of the main window.  It is also the" & @CRLF
+	$s &= "Version  = The version number (ie v3.0.1.1) is shown at the bottom left of the main window.  It is also the" & @CRLF
 	$s &= "           file version of FileAssociatorPortable.exe." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Owner    = ShihabUddinX (owner and trademark).  Also written in the file properties of" & @CRLF
@@ -6285,7 +6337,7 @@ Func _ReadmeText()
 	$s &= "                 With three files selected this runs:  FastCopy.exe ""file1"" ""file2"" ""file3""" & @CRLF
 	$s &= "                 Notes:  Explorer starts one process per selected item, so FAP registers a small" & @CRLF
 	$s &= "                 wrapper (FileAssociatorPortable.exe multi_open ...).  The wrapper processes collect their" & @CRLF
-	$s &= "                 files and the first one starts your command (it waits about 1.5 seconds for the other" & @CRLF
+	$s &= "                 files and the first one starts your command (it waits up to 400 ms for other" & @CRLF
 	$s &= "                 files).  Files are passed in name order, like Explorer's default sort.  Very long" & @CRLF
 	$s &= "                 selections are split into several runs (about 30000 characters per command line)." & @CRLF
 	$s &= "                 %%1 works for Files, Folders, Drives and file extensions.  With Folders or Drives it" & @CRLF
@@ -6398,100 +6450,34 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "File Types:" & @CRLF
 	$s &= "===========" & @CRLF
-	$s &= "The File Types button opens a list of the file types (extensions) of the associations.  The columns are File Type" & @CRLF
-	$s &= "(with its icon), Association, Default FAP Association, Icon and Options (Hide ext, Host, New menu); a Global Icon or" & @CRLF
-	$s &= "Global Default of an association is shown as such.  Select a file type and use Edit.  Above the list:" & @CRLF
+	$s &= "The File Types button lists association extensions and supports Global Icon settings.  FAP registers context-menu" & @CRLF
+	$s &= "verbs with volatile registry keys.  Default handlers, extension hiding, host-association copies and Explorer's New" & @CRLF
+	$s &= "menu are disabled to avoid persistent changes to existing registry keys.  Per-file-type Edit and Global Default are disabled." & @CRLF
+	$s &= "Above the list:" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Association = Filter the list of file types by association name.  Choose All to show every extension." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Global Icon = One icon for ALL file types of the SELECTED association.  The box and the icon file, index and ""...""" & @CRLF
+	$s &= "Global Icon = One icon for all context-menu entries of the selected association's extensions.  The box and the icon file, index and ""...""" & @CRLF
 	$s &= "        button next to it are only available when a single association is selected in the Association list" & @CRLF
 	$s &= "        (not for ""All associations"").  While Global Icon is on, no separate icon can be chosen for these file" & @CRLF
-	$s &= "        types (Iconfile, Index and the icon button of the file type are locked and the preview shows the global" & @CRLF
-	$s &= "        icon).  It does not change the icon settings of the single file types: switch it off and they are" & @CRLF
-	$s &= "        available again.  It is saved with Done and used instead of the own icon when the" & @CRLF
-	$s &= "        associations are added.  If a file type is in two associations, the Global Icon of an association that" & @CRLF
+	$s &= "        button next to it are only available for one selected association.  The icon is saved with Done and used" & @CRLF
+	$s &= "        instead of the per-file-type icon when its context-menu entries are added.  If a file type is in two associations, the Global Icon of an association that" & @CRLF
 	$s &= "        has it switched on is used.  Stored in the association INI as globalicon=<path,index> and" & @CRLF
 	$s &= "        globaliconon=1." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Global Default FAP Association = The SELECTED association becomes the Default FAP Association (double-click" & @CRLF
-	$s &= "        action) of ALL its file types.  The box is only available when a single association is selected in the" & @CRLF
-	$s &= "        Association list (not for ""All associations"") and not for an association that is in a group (an entry in" & @CRLF
-	$s &= "        a group has no default action).  While it is on, no separate Default FAP Association can be chosen for" & @CRLF
-	$s &= "        these file types (the Default FAP Association of the file type is locked and shows the association).  It does not change" & @CRLF
-	$s &= "        the Default FAP Association settings of the single file types: switch it off and they are available" & @CRLF
-	$s &= "        again.  It is saved with Done and used instead of the own setting when the associations are" & @CRLF
-	$s &= "        added.  If a file type is in two associations, the association that has it switched on is used." & @CRLF
-	$s &= "        Stored in the association INI as globaldefault=1." & @CRLF
+	$s &= "Global Default FAP Association = Disabled in temporary mode. Existing globaldefault profile values are ignored and preserved." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Edit = Opens the ""Edit File Type"" window for the selected file type.  A double-click on a file type does the" & @CRLF
-	$s &= "       same.  The settings of the window (all below) belong to that one file type." & @CRLF
+	$s &= "Edit = Disabled in temporary mode because per-extension registry settings would change persistent keys." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Done = Saves the Global Icon / Global Default FAP Association of the selected association, closes the window and" & @CRLF
-	$s &= "       prompts to apply changes if any have been made while the associations are active." & @CRLF
+	$s &= "Done = Saves Global Icon settings and reapplies active context-menu entries when needed." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Close button (X) = Works like Cancel: the window is closed without saving the Global settings, without applying" & @CRLF
 	$s &= "       anything and without asking." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "The Edit File Type window:" & @CRLF
-	$s &= "--------------------------" & @CRLF
-	$s &= "File Type = The file type (extension) that is edited." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Default FAP Association = Default FAP association for the selected extension (dbl-click action)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Hide Extension = Prevent the selected extension from being displayed in Explorer." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Copy Host Associations = Copy the file type associations already present on the host computer for the" & @CRLF
-	$s &= "                         selected extension." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Host Precedence = If host default association exists, it will take precedence over the FAP default." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Iconfile = The file to extract the icon from.  This can be an .exe, .dll, or .ico file.  Used when a" & @CRLF
-	$s &= "           Host computer association is not the default action." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Index = The index of the embedded icon in a multi-icon resource.  Locate the desired icon with the arrow" & @CRLF
-	$s &= "        buttons or type the index in the input box.  .ico files do not use an index, leave it set to 0." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "        NOTE:  The index in the dialog will not exactly match the index used by Windows, however the" & @CRLF
-	$s &= "               correct Windows index will be saved and written to the registry." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Show in New menu in context menu = Adds the file type to Explorer's right-click > New submenu." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "New menu name = Name shown under right-click > New.  Default: FAP_<extension> File." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Use template file = New items are created from a template instead of an empty file.  FAP looks for the" & @CRLF
-	$s &= "                    exact filename  Data\newitems\<EXTENSION IN CAPITALS>.<extension>  (ie Data\newitems\TXT.txt)." & @CRLF
-	$s &= "                    A message appears if the file is missing.  The host's own ""New"" entry for the extension" & @CRLF
-	$s &= "                    is backed up and restored when the associations are removed." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Save = Save the changes of the file type and return to the list." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Cancel = Close the Edit window without saving.  The close button (X) of that window does the same." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "For new file extensions, the icon will initially be set to the first association defined in the INI file" & @CRLF
-	$s &= "which is associated with the extension." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "When selecting a host default, FAP first looks to see if one is explicitly defined.  If so this association" & @CRLF
-	$s &= "is used.  If not, FAP searches for a registry verb named 'open' and uses this association." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "FAP's behavior when applying the default association and icon depends on several factors:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "1)  A FAP default association is selected:" & @CRLF
-	$s &= "a)  Host Precedence is selected:  If a host default association exists it will be set as the default and the" & @CRLF
-	$s &= "host DefaultIcon will be used.  If a DefaultIcon does not exist, the FAP icon will be used.  If a host default" & @CRLF
-	$s &= "is not found, the FAP default association and DefaultIcon will be used.  If no default is found and no FAP" & @CRLF
-	$s &= "default is set, then the OS will decide what association to use and the FAP icon will be used." & @CRLF
-	$s &= "b)  Host Precedence is not selected:  The default action for this extension will be set to the selected" & @CRLF
-	$s &= "FAP association.  The DefaultIcon will be set to the user-defined icon from this dialog." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "2)  No FAP default association is selected:" & @CRLF
-	$s &= "a)  Copy Host Associations is selected:  If a host default association exists it will be set as the default" & @CRLF
-	$s &= "and the host DefaultIcon will be used.  If a DefaultIcon does not exist, the FAP icon will be used." & @CRLF
-	$s &= "If no host default action is found, then the OS will decide what action to use as the default.  The FAP" & @CRLF
-	$s &= "defined icon will be used." & @CRLF
-	$s &= "b)  Copy Host Associations is not selected:  No default action is defined and the OS will decide.  The FAP" & @CRLF
-	$s &= "defined icon will be used." & @CRLF
+	$s &= "Temporary association behavior:" & @CRLF
+	$s &= "FAP adds extension context-menu verbs under SystemFileAssociations and does not change extension defaults," & @CRLF
+	$s &= "UserChoice, Applications, ShellNew, or machine-wide keys. Configured per-file-type and Global Icons are used" & @CRLF
+	$s &= "for these context-menu entries." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "SendTo:" & @CRLF
@@ -6520,13 +6506,9 @@ Func _ReadmeText()
 	$s &= "Profile settings are stored per profile (Data\settings\<profile>_assoc.ini, _state.ini, _types.ini," & @CRLF
 	$s &= "_sendto.ini)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Whether a profile's associations are active is tracked separately for each computer in" & @CRLF
-	$s &= "Data\Machine\data-<computername>.ini. This prevents using the portable drive on another computer from" & @CRLF
-	$s &= "making FAP think that the first computer's associations are already active there. On the first run after" & @CRLF
-	$s &= "upgrading, an existing shared state is attributed to the first computer that loads that profile." & @CRLF
-	$s &= "When associations are added, FAP also saves that computer's applied association, file-type and SendTo INI" & @CRLF
-	$s &= "files under Data\Machine\Snapshots\<computername>\. Removing associations uses those snapshots, so it can" & @CRLF
-	$s &= "remove entries that were later deleted or changed in the shared profile." & @CRLF
+	$s &= "Association state is stored in a volatile registry marker for the current Windows user. FAP does not create" & @CRLF
+	$s &= "per-computer state files or new profile snapshots. Existing legacy persistent registrations are removed using" & @CRLF
+	$s &= "that computer's old snapshots the first time the updated app runs there." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Dropdown = Displays the active profile.  Switch profiles by choosing a new one." & @CRLF
 	$s &= "" & @CRLF
@@ -6569,9 +6551,9 @@ Func _ReadmeText()
 	$s &= "        is started without command line arguments." & @CRLF
 	$s &= "        settings.ini:  addassociationonstart=true | false" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Remove associations on exit = The file associations are removed again when FAP is closed (Exit, close" & @CRLF
-	$s &= "        button, Windows shutdown).  On by default." & @CRLF
-	$s &= "        settings.ini:  removeonexit=true | false" & @CRLF
+	$s &= "Association cleanup = Mandatory. FAP removes its context-menu entries when it exits. The registry keys are" & @CRLF
+	$s &= "        volatile and are also discarded when Windows unloads the user's registry hive, including logoff, restart" & @CRLF
+	$s &= "        and power loss. There is no cleanup toggle." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Check for updates on startup = Looks for a newer version in the background each time FAP starts (a message" & @CRLF
 	$s &= "        is only shown when a newer version exists).  The tray menu item ""Check for updates"" checks at any time." & @CRLF
@@ -6593,7 +6575,6 @@ Func _ReadmeText()
 	$s &= "    [settings]" & @CRLF
 	$s &= "    theme=dark" & @CRLF
 	$s &= "    addassociationonstart=true" & @CRLF
-	$s &= "    removeonexit=true" & @CRLF
 	$s &= "    checkupdateonstartup=true" & @CRLF
 	$s &= "    startminimized=false" & @CRLF
 	$s &= "    closetotray=false" & @CRLF
@@ -6601,8 +6582,9 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "Settings of older versions are taken over automatically the first time this version starts (no settings.ini" & @CRLF
 	$s &= "yet):  theme and 'commandline=add_gui' (-> add associations on start + start minimized, and its profile" & @CRLF
-	$s &= "name) from profile.ini, the per-profile 'remove on close' state, and DisableUpdateCheck=true from" & @CRLF
-	$s &= "FileAssociatorPortable.ini.  The old 'commandline' and 'theme' lines are then removed from profile.ini." & @CRLF
+	$s &= "name) from profile.ini and DisableUpdateCheck=true from FileAssociatorPortable.ini. The old 'removeonexit'" & @CRLF
+	$s &= "option is ignored because cleanup is mandatory. The old 'commandline' and 'theme' lines are removed from" & @CRLF
+	$s &= "profile.ini." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "NOTE:  The interface uses Segoe UI.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11." & @CRLF
 	$s &= "       Windows-owned message/file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
@@ -6620,7 +6602,7 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "Exit = Close FAP." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "The options ""Add associations on start"" and ""Remove associations on exit"" are in the Settings window." & @CRLF
+	$s &= "The option ""Add associations on start"" is in Settings. Removal on exit is mandatory." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "System Restore:" & @CRLF
 	$s &= "===============" & @CRLF
@@ -6634,15 +6616,15 @@ Func _ReadmeText()
 	$s &= "Modes of Operation:" & @CRLF
 	$s &= "===================" & @CRLF
 	$s &= "If run directly, the program starts the GUI where you can add or remove the associations, edit the" & @CRLF
-	$s &= "associations, file types and SendTo entries, or create a restore point.  Depending on the setting" & @CRLF
-	$s &= "'Remove associations on exit', the file associations are removed when FAP is closed." & @CRLF
+	$s &= "associations and SendTo entries, or create a restore point. FAP always removes its context-menu entries when" & @CRLF
+	$s &= "it exits. Windows also discards volatile registry entries when the user's registry hive unloads." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "You can also run the program via command line: FileAssociatorPortable.exe <param1> <param2>" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "<param1> can be one of the following:" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "add = Adds the file associations, then exits." & @CRLF
-	$s &= "add_gui = Adds the file associations, starts the GUI minimized to the tray." & @CRLF
+	$s &= "add = Adds the file associations and keeps the GUI running minimized to the tray until exit." & @CRLF
+	$s &= "add_gui = Same as add." & @CRLF
 	$s &= "remove = Removes the file associations, then exits." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "<param2> is an optional parameter and must specify the profile to activate and use.  This parameter is" & @CRLF
@@ -6673,8 +6655,7 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "If FAP is already running, there is one command line parameter available:" & @CRLF
 	$s &= "" & @CRLF
-	$s &= "exit = Close the running instance of FAP.  File associations are removed based on the setting" & @CRLF
-	$s &= "       'Remove associations on exit'." & @CRLF
+	$s &= "exit = Close the running instance of FAP. Its temporary file associations are always removed." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Internal parameters:  multi_open and bg_open are used by context-menu entries created for %%1, Background" & @CRLF
 	$s &= "and PortableApps.com environment forwarding.  multi_open_admin and bg_open_admin are the same with ""Run as Admin""" & @CRLF
