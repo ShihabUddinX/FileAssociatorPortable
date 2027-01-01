@@ -64,6 +64,7 @@ Opt("MustDeclareVars", 1) ; must declare variables before use
 Opt("WinTitleMatchMode", 3) ; exact title match
 
 Global Const $version = "3.0.1.1"
+Global Const $README_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/blob/main/Readme.md"
 ; update checker (see "Update checker" region)
 Global Const $UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ShihabUddinX/FileAssociatorPortable/main/.github/version.pfa"
 Global Const $UPDATE_RELEASE_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/"
@@ -154,7 +155,6 @@ Global $nProfile, $nNew, $nClone, $nRename, $nRemove
 Global $aProfIcons[5][2], $fGDIP = False ; action icon bitmaps (profile buttons + Settings): [n][0] = normal, [n][1] = disabled
 Global $iThemeMode = 0, $fDark = False ; theme: 0 = system, 1 = light, 2 = dark
 Global $iBgCol = 0xF0F0F0, $iCtrlCol = 0xFFFFFF, $iTextCol = 0x000000, $iLightBg = 0xF0F0F0
-Global $rdGUI, $rdEdit, $rdClose, $fReadmeLoaded = False ; embedded Readme window
 Global $stCancel
 Global $nSettings, $stGUI, $stTheme, $stLanguage, $stAddStart, $stCheckUpd, $stStartMin, $stNoSplash, $stCloseTray, $stDone
 Global $fSetAddStart = False, $fSetCheckUpd = True, $fSetStartMin = False, $fSetCloseTray = False ; Settings (settings.ini)
@@ -177,7 +177,7 @@ Global $fDarkApi = False, $fDwmDark = False ; Windows 10 dark mode APIs (set in 
 Global $oGrp = 0, $hGroupHdr = 0 ; group submenus written in this run / group list header
 Global $gmGUI, $hGroupLV, $gmAdd, $gmDel, $gmEdit, $gmClose, $geGUI, $geName, $geIcon, $geIconBrowse, $geIconIdx, $gePreview, $geSave, $geCancel, $sGroupEdit = "", $hGroupBack
 Global $eGroup, $eGroupBtn, $aGrpBtn
-Global $aGUI, $eGUI, $hAssocLV, $aAddBtn, $aDelBtn, $aEditBtn, $aCloseBtn, $aHelpBtn, $sEditName = "", $hReadmeBack, $iSec, $iMode, $iTitle, $iCommand, $dChk, $disChk, $singleChk, $chkFiles, $chkFolders, $chkDrives, $chkRecycle, $chkBackground, $iDriveCmd, $bBtnDrive, $iFolderCmd, $bBtnFolder, $runAdminChk, $cBtn, $sBtn, $hBtn, $bBtn
+Global $aGUI, $eGUI, $hAssocLV, $aAddBtn, $aDelBtn, $aEditBtn, $aCloseBtn, $aHelpBtn, $sEditName = "", $iSec, $iMode, $iTitle, $iCommand, $dChk, $disChk, $singleChk, $chkFiles, $chkFolders, $chkDrives, $chkRecycle, $chkBackground, $iDriveCmd, $bBtnDrive, $iFolderCmd, $bBtnFolder, $runAdminChk, $cBtn, $sBtn, $hBtn, $bBtn
 Global $iAssocIcon, $iAssocIconBrowse, $iAssocIconIndex, $iAssocIconPreview
 Global $teGUI, $hTypeLV, $hTypeHdr = 0, $typeEditBtn, $tecancel, $sTypeEdit = "" ; File Types: list window + editor window
 Global $tGUI, $icondisplay, $ftypelist, $ftypeAssocFilter, $defassoclist, $hideext, $copyhost, $hostoverride, $ftypeicon, $iconbrowse, $iconindex, $indexupdown, $savetypes, $donetypes
@@ -1250,18 +1250,6 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetOnEvent($stCancel, "_SettingsCancel")
 	_SettingsSync()
 #EndRegion ===== Settings GUI
-#Region	===== Readme GUI
-	; the Readme is built into the program (see _ReadmeText), it is shown in this window, no file is written or opened
-	$rdGUI = GUICreate("Readme", 940, 600, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
-	_AppGUIFont($rdGUI)
-	GUISetOnEvent($GUI_EVENT_CLOSE, "_ReadmeClose") ; close button (X) = Close
-	$rdEdit = GUICtrlCreateEdit("", 10, 10, 920, 545, BitOR($ES_READONLY, $ES_AUTOVSCROLL, $ES_AUTOHSCROLL, $WS_VSCROLL, $WS_HSCROLL))
-	GUICtrlSetFont(-1, 9, 400, 0, "Consolas")
-	GUICtrlSetLimit(-1, 2000000)
-	$rdClose = GUICtrlCreateButton("Close", 855, 562, 75, 28)
-	GUICtrlSetOnEvent($rdClose, "_ReadmeClose")
-#EndRegion ===== Readme GUI
-
 	_ThemeApply() ; apply light / dark theme to all GUIs
 
 	; populate profile list
@@ -1929,22 +1917,8 @@ Func _DeleteAssocSection()
 	_RefreshAssocGUI()
 EndFunc
 
-Func _AssocHelp() ; help: the Readme is embedded in this program (_ReadmeText), shown in its own window
-	If Not $fReadmeLoaded Then
-		GUICtrlSetData($rdEdit, _ReadmeText())
-		GUICtrlSendMsg($rdEdit, 0xB1, 0, 0) ; EM_SETSEL: nothing selected
-		$fReadmeLoaded = True
-	EndIf
-	$hReadmeBack = $aGUI ; the list window, or the editor when it is open
-	If BitAND(WinGetState($eGUI), 2) Then $hReadmeBack = $eGUI
-	GUISetState(@SW_DISABLE, $hReadmeBack)
-	GUISetState(@SW_SHOW, $rdGUI)
-EndFunc
-
-Func _ReadmeClose()
-	GUISetState(@SW_HIDE, $rdGUI)
-	GUISetState(@SW_ENABLE, $hReadmeBack)
-	WinActivate($hReadmeBack)
+Func _AssocHelp()
+	ShellExecute($README_URL)
 EndFunc
 
 Func _BrowseCommand()
@@ -3508,14 +3482,32 @@ Func _SendToMenuApply($fAdd = True)
 	If $aItems[0][0] = 0 Then Return True
 	_VolatileRegWrite($sendToMenuRoot, "MUIVerb", "REG_SZ", _LanguageText("Send to (PortableApps.com)"))
 	_VolatileRegWrite($sendToMenuRoot, "SubCommands", "REG_SZ", "")
+	_VolatileRegWrite($sendToMenuRoot, "Position", "REG_SZ", "Bottom")
 	For $i = 1 To $aItems[0][0]
 		Local $sName = StringStripWS($aItems[$i][0], 3)
 		Local $sCommand = StringStripWS(_GetFullCommand($aItems[$i][1]), 3)
 		If $sName = "" Or $sCommand = "" Then ContinueLoop
 		Local $sVerb = $sendToMenuRoot & "\shell\" & $volatilePrefix & "Target_" & $i
-		_WriteVerb($sVerb, $sName, _RegCommand($sCommand & " %%1"), "")
+		_WriteVerb($sVerb, $sName, _RegCommand($sCommand & " %%1"), _SendToTargetIcon($sCommand))
 	Next
 	Return Not $fVolatileWriteFailed
+EndFunc
+
+Func _SendToTargetIcon($sCommand)
+	Local $sIcon = StringReplace(_GetExePath($sCommand), '"', "")
+	If StringLower(StringRight($sIcon, 4)) = ".lnk" And FileExists($sIcon) Then
+		Local $aShortcut = FileGetShortcut($sIcon)
+		If Not @error Then
+			If $aShortcut[4] <> "" Then
+				$sIcon = $aShortcut[4]
+				If $aShortcut[5] <> "" Then $sIcon &= "," & $aShortcut[5]
+			ElseIf $aShortcut[0] <> "" Then
+				$sIcon = StringReplace(_GetExePath($aShortcut[0]), '"', "")
+			EndIf
+		EndIf
+	EndIf
+	If $sIcon = "" Then $sIcon = @ScriptFullPath
+	Return $sIcon
 EndFunc
 
 Func _RemoveLegacySendToShortcuts()
@@ -5164,7 +5156,7 @@ EndFunc
 
 Func _ThemeApply($hOnly = 0)
 	; $hOnly = 0: all main GUIs (+ tray/menus, SendTo list, icons); otherwise only the given GUI (e.g. a dialog)
-	Local $aTargets[10] = [$nGUI, $aGUI, $tGUI, $sGUI, $stGUI, $rdGUI, $eGUI, $gmGUI, $geGUI, $teGUI], $iCount = 10
+	Local $aTargets[9] = [$nGUI, $aGUI, $tGUI, $sGUI, $stGUI, $eGUI, $gmGUI, $geGUI, $teGUI], $iCount = 9
 	Local $sBtn = "", $sEdit = "", $sList = "", $sClassic = ""
 	Local $id, $iMax, $h, $sClass, $iStyle, $iType, $j, $aRet, $bMuted, $iBk, $iVal = 0, $hHdr, $sKey, $sDrawKind
 	If Not $fGDIP Then $fGDIP = _GDIPlus_Startup()
@@ -5529,7 +5521,7 @@ Func _LanguageApplyGUI($hGUI)
 EndFunc
 
 Func _LanguageApplyAll()
-	Local $aWindows[11] = [$contextGUI, $nGUI, $aGUI, $eGUI, $gmGUI, $geGUI, $tGUI, $teGUI, $sGUI, $stGUI, $rdGUI]
+	Local $aWindows[10] = [$contextGUI, $nGUI, $aGUI, $eGUI, $gmGUI, $geGUI, $tGUI, $teGUI, $sGUI, $stGUI]
 	For $i = 0 To UBound($aWindows) - 1
 		_LanguageApplyGUI($aWindows[$i])
 	Next
@@ -6282,513 +6274,3 @@ Func _ProfileIconData($sName)
 	Return $s
 EndFunc
 #EndRegion Profile action icons
-
-#Region Embedded Readme
-; The text of Readme.txt, built into the program (shown by the ? button of the Associations window).
-; Nothing is written to a file.  The text is kept here only (there is no separate Readme.txt).
-Func _ReadmeText()
-	Local $s = ""
-	$s &= "==========" & @CRLF
-	$s &= "README.TXT" & @CRLF
-	$s &= "==========" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "FileAssociator Portable  (version 3.0.1.1)   (formerly PortableFileAssociator)" & @CRLF
-	$s &= "Take your file associations with you.  Open local files with your portable applications." & @CRLF
-	$s &= "Version 3.0.1.1 reduces the wait before multi-file associations launch." & @CRLF
-	$s &= "Context-menu registrations use volatile registry keys and are always removed when FAP exits. Windows also" & @CRLF
-	$s &= "discards them when the user hive unloads. Persistent File Types edits are disabled." & @CRLF
-	$s &= "Portable app-local environment forwarding, Unicode language packs, and Windows 7-11 Light and Dark themes" & @CRLF
-	$s &= "are also supported." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Owner / Trademark:  ShihabUddinX" & @CRLF
-	$s &= "Original work by Erik Pilsits." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Main Window:" & @CRLF
-	$s &= "============" & @CRLF
-	$s &= "Add File Associations    = Writes all enabled associations of the active profile to the registry (HKCU only)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Remove File Associations = Removes FAP's active context-menu entries and Send to (PortableApps.com) menu." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Configuration:" & @CRLF
-	$s &= "   Associations = Opens the association editor (context-menu entries)." & @CRLF
-	$s &= "   File Types   = Lists associated extensions and configures Global Icons." & @CRLF
-	$s &= "   SendTo       = Opens the SendTo editor." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Profile  = Profile selection and the profile buttons (see ""Profile"" below)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Settings = The gear icon at the bottom right opens the Settings window: theme, startup, update, splash-screen" & @CRLF
-	$s &= "           and close-to-tray options (see ""Settings"" below)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Version  = The version number (ie v3.0.1.1) is shown at the bottom left of the main window.  It is also the" & @CRLF
-	$s &= "           file version of FileAssociatorPortable.exe." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Owner    = ShihabUddinX (owner and trademark).  Also written in the file properties of" & @CRLF
-	$s &= "           FileAssociatorPortable.exe (Company, Legal copyright, Legal trademarks).  Original work by" & @CRLF
-	$s &= "           Erik Pilsits." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Associations:" & @CRLF
-	$s &= "=============" & @CRLF
-	$s &= "The Associations button opens a list of all associations of the active profile (columns Name with the icon of" & @CRLF
-	$s &= "the entry, Group, Targets, Options, State).  Select an entry and use the buttons below the list:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Add    = Opens the ""Add Association"" window to create a new association." & @CRLF
-	$s &= "Delete = Deletes the selected association (asks first).  The last association cannot be deleted." & @CRLF
-	$s &= "Edit   = Opens the ""Edit Association"" window for the selected entry.  A double-click on an entry does the same." & @CRLF
-	$s &= "Groups... = Opens the group manager (see Groups below)." & @CRLF
-	$s &= "Close  = Closes the list." & @CRLF
-	$s &= "?      = Opens this Readme." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "The Add / Edit window groups the details of one association:  General (name, extensions), Also add to" & @CRLF
-	$s &= "(Files, Folders, Drives, Recycle Bin, Background), Options (Disabled, Single file type, Run as Admin)," & @CRLF
-	$s &= "Context menu (title, icon) and Commands (Command, Drive Command, Folder Command).  The Group drop-down puts" & @CRLF
-	$s &= "the entry in a group (see Groups below).  Save stores the" & @CRLF
-	$s &= "association and returns to the list, Cancel closes the window without saving.  The name can be changed" & @CRLF
-	$s &= "in Edit (the entry is renamed).  If another association already has that name you are asked before it is" & @CRLF
-	$s &= "overwritten.  The fields are:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Association Name = The name of the association as recorded in the GUI list and INI file." & @CRLF
-	$s &= "                   It cannot include the characters ',' or '*' and cannot start with '@'." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Associated Types = File extensions only, separated by the | (pipe) character, ie txt|log|ini" & @CRLF
-	$s &= "                   (do not include the period [.]).  The extension entry is added to that specific file" & @CRLF
-	$s &= "                   extension.  'exe' and 'com' add an entry to program files without changing their" & @CRLF
-	$s &= "                   normal open action." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "                   This box is disabled while ""Files"" is ticked (see below)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Also add to      = Tick boxes for the special targets:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "                   Files       -> all files, any extension ('*' wildcard)  (HKCU\Software\Classes\*\shell)" & @CRLF
-	$s &= "                                  The Associated Types box is disabled, because Files already covers" & @CRLF
-	$s &= "                                  every file." & @CRLF
-	$s &= "                   Folders     -> all folders (HKCU\Software\Classes\Directory\shell)" & @CRLF
-	$s &= "                                  Folders can have their own optional ""Folder Command""." & @CRLF
-	$s &= "                   Drives      -> all drives (HKCU\Software\Classes\Drive\shell)" & @CRLF
-	$s &= "                                  Drives can have their own optional ""Drive Command""." & @CRLF
-	$s &= "                   Recycle Bin -> the Recycle Bin" & @CRLF
-	$s &= "                   Background  -> the empty space of a folder window and of the Desktop, like" & @CRLF
-	$s &= "                                  ""Open Terminal here""" & @CRLF
-	$s &= "                                  (HKCU\Software\Classes\Directory\Background\shell)" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "                   Any combination can be ticked, together with file extensions." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "                   NOTE:  Older INI files that listed drives, files, folders, recycle or background in the" & @CRLF
-	$s &= "                          Associated Types box are converted automatically when the profile is loaded:" & @CRLF
-	$s &= "                          the word is removed from the box and the matching tick box is set.  If 'files'" & @CRLF
-	$s &= "                          was used, the extension list is dropped (Files covers every file).  An" & @CRLF
-	$s &= "                          association that was only for drives keeps its old command as the Drive Command." & @CRLF
-	$s &= "                          These words can no longer be typed into the Associated Types box." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Single file type = Show the association only when ONE item is selected.  When several items are selected" & @CRLF
-	$s &= "                   the entry is hidden in the context menu.  Works for Files, Folders, Drives and file extensions" & @CRLF
-	$s &= "                   (ie iso).  Unchecked = the entry is shown for single and multiple selection." & @CRLF
-	$s &= "                   (Not used by Recycle Bin and Background.  The setting applies to every" & @CRLF
-	$s &= "                   target of the association; use two associations if you need different behaviour.)" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Run as Admin = Starts the command with administrator rights (Windows asks for confirmation, UAC), for" & @CRLF
-	$s &= "               programs that need admin access.  Unchecked = the command runs normally." & @CRLF
-	$s &= "               Works for Files, Folders, Drives, Background and file extensions.  Not used by Recycle Bin." & @CRLF
-	$s &= "               The setting applies to every target of the association; use two associations if you need" & @CRLF
-	$s &= "               different behaviour." & @CRLF
-	$s &= "               Admin entries do not start your program directly.  They start FileAssociatorPortable.exe" & @CRLF
-	$s &= "               (internal parameters multi_open_admin / bg_open_admin), which then starts the program" & @CRLF
-	$s &= "               elevated.  So FAP must stay at the same place while associations are active." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Title = File Association Name as it will appear in the file's context menu (make sure it is UNIQUE so" & @CRLF
-	$s &= "        it does not conflict with local entries)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Context-menu icon = Optional icon shown next to the entry (.ico, .exe or .dll).  Relative paths are portable." & @CRLF
-	$s &= "Icon index        = Icon number inside a multi-icon file.  Usually 0 for .ico files." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Disabled = Check this box to disable the current association." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Command = Command line to execute.  The application path must be surrounded by "" (double quotes) if it" & @CRLF
-	$s &= "          contains spaces and cannot use environment variables.  Use these tokens (placeholders) for the" & @CRLF
-	$s &= "          clicked-on item(s):" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          %1   = path of the clicked-on file, folder or drive.  Explorer starts one run per selected item." & @CRLF
-	$s &= "                 Example -  ""X:\PortableApps\App Path\app.exe"" ""%1""" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          %%1  = ALL selected items in ONE run, each one in quotes." & @CRLF
-	$s &= "                 Example -  ""X:\FastCopy\FastCopy.exe"" %%1" & @CRLF
-	$s &= "                 With three files selected this runs:  FastCopy.exe ""file1"" ""file2"" ""file3""" & @CRLF
-	$s &= "                 Notes:  Explorer starts one process per selected item, so FAP registers a small" & @CRLF
-	$s &= "                 wrapper (FileAssociatorPortable.exe multi_open ...).  The wrapper processes collect their" & @CRLF
-	$s &= "                 files and the first one starts your command (it waits up to 400 ms for other" & @CRLF
-	$s &= "                 files).  Files are passed in name order, like Explorer's default sort.  Very long" & @CRLF
-	$s &= "                 selections are split into several runs (about 30000 characters per command line)." & @CRLF
-	$s &= "                 %%1 works for Files, Folders, Drives and file extensions.  With Folders or Drives it" & @CRLF
-	$s &= "                 passes all selected folders / drives in one run.  A drive root such as E:\ is passed" & @CRLF
-	$s &= "                 safely (as ""E:\\""), so the closing quote is not swallowed." & @CRLF
-	$s &= "                 The command is started with ShellExecute, so programs that need administrator rights" & @CRLF
-	$s &= "                 (for example FastCopy) show the normal Windows confirmation (UAC) instead of failing" & @CRLF
-	$s &= "                 silently.  Tick ""Run as Admin"" to always start the command elevated." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          %V   = the current folder.  Meant for Background (and also works for folders)." & @CRLF
-	$s &= "                 Example -  ""wt.exe"" -d ""%V""      or      cmd.exe /k cd /d ""%V""" & @CRLF
-	$s &= "                 Notes:  The command is started inside that folder.  A drive root such as C:\ is passed" & @CRLF
-	$s &= "                 safely (as ""C:\\""), so terminals do not fail on the trailing backslash.  For Background" & @CRLF
-	$s &= "                 %V, %1 and %%1 all mean ""this folder""." & @CRLF
-	$s &= "                 When ""Run as Admin"" is ticked, %1 commands of Files, Folders and Drives are started the" & @CRLF
-	$s &= "                 same way (through FAP) and %V / %1 mean ""the clicked-on item""." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          NOTE:  FAP must stay at the same place while associations are active, because %%1 and" & @CRLF
-	$s &= "                 Background entries start FileAssociatorPortable.exe." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          The Command box is disabled when only Folders and / or Drives are ticked (no Files, Recycle Bin," & @CRLF
-	$s &= "          Background or extensions).  Then each ticked Folders / Drives box must have its own Folder" & @CRLF
-	$s &= "          Command / Drive Command.  Otherwise the Command is needed." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Folder Command = Command used for folders.  Enabled only when Folders is ticked." & @CRLF
-	$s &= "                 Use %1 for the folder (one run per folder) or %%1 for all selected folders in one run." & @CRLF
-	$s &= "Drive Command  = Command used for drives.  Enabled only when Drives is ticked." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          If a Folder Command / Drive Command is empty and the association also has other targets" & @CRLF
-	$s &= "          (Files, Recycle Bin, Background or extensions), folders / drives simply use the Command." & @CRLF
-	$s &= "          Fill them in when folders or drives need a different command line." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          Examples -" & @CRLF
-	$s &= "          * Only Folders ticked, Folder Command filled in:  the Command box is disabled and only the" & @CRLF
-	$s &= "            Folder Command is used." & @CRLF
-	$s &= "          * Only Drives ticked, Drive Command filled in:  the Command box is disabled and only the" & @CRLF
-	$s &= "            Drive Command is used." & @CRLF
-	$s &= "          * Only Folders ticked, Folder Command empty:  Save shows an error, a Folder Command is needed." & @CRLF
-	$s &= "          * Folders + Drives + Background ticked:  Command is used for Background; folders and drives" & @CRLF
-	$s &= "            use their own command if one is entered, otherwise the Command." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          A drive path such as E:\ ends with a backslash, so write %1 or %V WITHOUT quotes in the" & @CRLF
-	$s &= "          Drive Command:  ""..."" would turn  ""E:\""  into an escaped quote and many programs fail." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "          Example (the same portable terminal for folders, background and drives) -" & @CRLF
-	$s &= "          Command       = ""E:\PortableApps\TerminalPortable\TerminalPortable.exe"" -d ""%1""" & @CRLF
-	$s &= "          Drive Command = ""E:\PortableApps\TerminalPortable\TerminalPortable.exe"" -d %1" & @CRLF
-	$s &= "                          (or  ... -d %V )" & @CRLF
-	$s &= "          Folder Command = ""E:\PortableApps\TerminalPortable\TerminalPortable.exe"" -d ""%1""" & @CRLF
-	$s &= "" & @CRLF
-	$s &= """..."" (next to each command box) = Browse for the program.  Inserts ""%V"" in the Command when Background" & @CRLF
-	$s &= "                          is the only target, ""%1"" otherwise.  In the Folder Command it inserts ""%1""." & @CRLF
-	$s &= "                          In the Drive Command it inserts %1." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Save = Save the association and return to the list.  Asks before overwriting another association that" & @CRLF
-	$s &= "       has the same name." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Cancel = Close the Add / Edit window without saving.  The close button (X) of that window does the same." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "? = Opens this Readme in a window.  The Readme is built into the program, no Readme file is needed." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Groups:" & @CRLF
-	$s &= "=======" & @CRLF
-	$s &= "Entries can be put in a group.  A group has a name and an icon.  All entries of a group are shown in ONE" & @CRLF
-	$s &= "submenu of the context menu with the name and the icon of the group; entries without a group are shown" & @CRLF
-	$s &= "directly in the context menu." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Groups... (list window or Add / Edit window) = Opens the group manager: a list of the groups (icon, name, number" & @CRLF
-	$s &= "        of entries) with Add, Delete, Edit and Close.  In Add / Edit a group gets its name and an optional icon" & @CRLF
-	$s &= "        (.ico, .exe or .dll, with Browse and an icon index).  Renaming a group moves its entries to the new" & @CRLF
-	$s &= "        name.  Deleting a group does not delete its entries, they are shown directly again." & @CRLF
-	$s &= "Group = Drop-down of the Add / Edit window: (none) or one of the groups." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Notes:  The submenu is used for every target of the entry (files, folders, drives, background, recycle bin and" & @CRLF
-	$s &= "        file extensions).  Entries of different associations can share a group.  For a file extension an entry" & @CRLF
-	$s &= "        in a group has no default (double-click) action, because the double-click action needs a verb that is" & @CRLF
-	$s &= "        not in a submenu; it is not offered under ""Default FAP Association"" of the File Types window." & @CRLF
-	$s &= "        The submenu is only shown for several selected items when at least one of its entries is not" & @CRLF
-	$s &= "        'Single file type'." & @CRLF
-	$s &= "        Groups are stored in the association INI as [@group:<name>] (icon=<path,index>), the group of an" & @CRLF
-	$s &= "        association as group=<name>, so profiles (Clone, Rename) keep their groups." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Associations are stored in Data\settings\<profile>_assoc.ini, one section per association:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "    [My Association]" & @CRLF
-	$s &= "    mode=iso|img" & @CRLF
-	$s &= "    files=1" & @CRLF
-	$s &= "    folders=1" & @CRLF
-	$s &= "    drives=1" & @CRLF
-	$s &= "    recycle=1" & @CRLF
-	$s &= "    background=1" & @CRLF
-	$s &= "    title=Open with MyApp" & @CRLF
-	$s &= "    command='""..\MyApp\MyApp.exe"" ""%1""'" & @CRLF
-	$s &= "    foldercommand='""..\MyApp\MyApp.exe"" ""%1""'" & @CRLF
-	$s &= "    drivecommand='""..\MyApp\MyApp.exe"" %1'" & @CRLF
-	$s &= "    icon=..." & @CRLF
-	$s &= "    disabled=4" & @CRLF
-	$s &= "    single=1" & @CRLF
-	$s &= "    admin=1" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "'mode' holds the file extensions only.  The keys files, folders, drives, recycle, background, single and" & @CRLF
-	$s &= "admin are only present when the tick box is checked (=1).  'foldercommand' and 'drivecommand' are only" & @CRLF
-	$s &= "present when a Folder Command / Drive Command is set." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "NOTE:  Older INI files where a folders-only association kept its command in 'command' are converted" & @CRLF
-	$s &= "       automatically when the profile is loaded: the command becomes the 'foldercommand'.  If Drives was" & @CRLF
-	$s &= "       ticked as well and there is no Drive Command, the same command is used as 'drivecommand'." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "File Types:" & @CRLF
-	$s &= "===========" & @CRLF
-	$s &= "The File Types button lists association extensions and supports Global Icon settings.  FAP registers context-menu" & @CRLF
-	$s &= "verbs with volatile registry keys.  Default handlers, extension hiding, host-association copies and Explorer's New" & @CRLF
-	$s &= "menu are disabled to avoid persistent changes to existing registry keys.  Per-file-type Edit and Global Default are disabled." & @CRLF
-	$s &= "Above the list:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Association = Filter the list of file types by association name.  Choose All to show every extension." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Global Icon = One icon for all context-menu entries of the selected association's extensions.  The box and the icon file, index and ""...""" & @CRLF
-	$s &= "        button next to it are only available when a single association is selected in the Association list" & @CRLF
-	$s &= "        (not for ""All associations"").  While Global Icon is on, no separate icon can be chosen for these file" & @CRLF
-	$s &= "        button next to it are only available for one selected association.  The icon is saved with Done and used" & @CRLF
-	$s &= "        instead of the per-file-type icon when its context-menu entries are added.  If a file type is in two associations, the Global Icon of an association that" & @CRLF
-	$s &= "        has it switched on is used.  Stored in the association INI as globalicon=<path,index> and" & @CRLF
-	$s &= "        globaliconon=1." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Global Default FAP Association = Disabled in temporary mode. Existing globaldefault profile values are ignored and preserved." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Edit = Disabled in temporary mode because per-extension registry settings would change persistent keys." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Done = Saves Global Icon settings and reapplies active context-menu entries when needed." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Close button (X) = Works like Cancel: the window is closed without saving the Global settings, without applying" & @CRLF
-	$s &= "       anything and without asking." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Temporary association behavior:" & @CRLF
-	$s &= "FAP adds extension context-menu verbs under SystemFileAssociations and does not change extension defaults," & @CRLF
-	$s &= "UserChoice, Applications, ShellNew, or machine-wide keys. Configured per-file-type and Global Icons are used" & @CRLF
-	$s &= "for these context-menu entries." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "SendTo:" & @CRLF
-	$s &= "=======" & @CRLF
-	$s &= "Items appear in a separate volatile 'Send to (PortableApps.com)' submenu beside Windows' built-in Send to." & @CRLF
-	$s &= "The menu and commands are registry entries removed when FAP exits or the user hive unloads; no SendTo" & @CRLF
-	$s &= "folder shortcuts are created. Each target receives all selected files / folders in one launch." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "ListView = Lists the menu item names and target commands. Drag-and-drop files / folders onto this control" & @CRLF
-	$s &= "           to add an item (you are asked for a name and optional parameters). Double-click or select Edit to change one." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Add... = Add a menu item by browsing to its target application." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Edit = Change the selected menu item name or target command." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Remove = Remove a menu item from the listview." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Clear = Clear all menu items from the listview." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Save = Save the current settings." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Done = Close the dialog (asks to save unsaved changes)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Close button (X) = Works like Cancel: the window is closed without saving and without asking (unsaved" & @CRLF
-	$s &= "       changes are lost)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Profile:" & @CRLF
-	$s &= "========" & @CRLF
-	$s &= "Profile settings are stored per profile (Data\settings\<profile>_assoc.ini, _state.ini, _types.ini," & @CRLF
-	$s &= "_sendto.ini)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Association state is stored in a volatile registry marker for the current Windows user. FAP does not create" & @CRLF
-	$s &= "per-computer state files or new profile snapshots. Existing legacy persistent registrations are removed using" & @CRLF
-	$s &= "that computer's old snapshots the first time the updated app runs there." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Dropdown = Displays the active profile.  Switch profiles by choosing a new one." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "New    = Create a new profile (the name is asked in a window that follows the theme)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Clone  = Create a copy of an existing profile." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Rename = Rename the active profile." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Remove = Remove the active profile.  This action cannot be undone." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "The last used profile is stored as 'active' in 'Data\settings\profile.ini'." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "The profile buttons are icons (New, Clone, Rename, Remove).  They are shown greyed out and cannot be used" & @CRLF
-	$s &= "while the associations are active." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Settings:" & @CRLF
-	$s &= "=========" & @CRLF
-	$s &= "Click the gear icon at the bottom right of the main window (or 'Settings' in the tray menu).  Done saves the" & @CRLF
-	$s &= "options, Cancel and the close button (X) discard the changes (language and theme are previewed and undone by Cancel)." & @CRLF
-	$s &= "They are stored in 'Data\settings\settings.ini' ([settings] section), the" & @CRLF
-	$s &= "splash screen option in 'FileAssociatorPortable.ini' next to the exe.  The profile files only keep profile data" & @CRLF
-	$s &= "('Data\settings\profile.ini' has [profile] active=<last used profile>)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Theme = System / Light / Dark (Windows 7 to Windows 11)." & @CRLF
-	$s &= "        System = Follow the Windows app theme (light or dark)." & @CRLF
-	$s &= "        Light  = Always light." & @CRLF
-	$s &= "        Dark   = Always dark.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11;" & @CRLF
-	$s &= "                 title bars, system menus and Windows-owned dialogs may still use the Windows theme." & @CRLF
-	$s &= "        settings.ini:  theme=system | light | dark" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Language = Loads locale-coded language packs from the runtime language folder.  PortableApps.comLocaleglibc is read at startup." & @CRLF
-	$s &= "        Source packs live in the repository Languages folder; compiled apps load extra packs from App\Languages." & @CRLF
-	$s &= "        Languages\en_US.ini is embedded in the executable as the default.  Other packs are UTF-8/UTF-16 INIs" & @CRLF
-	$s &= "        named by locale code, e.g. bn_BD.ini, pt_BR.ini or sr@latin.ini; [Language] Name sets the display name." & @CRLF
-	$s &= "        The selected code is saved in settings.ini.  Missing packs or translations use embedded English." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Add associations on start = The associations of the last active profile are added automatically when FAP" & @CRLF
-	$s &= "        is started without command line arguments." & @CRLF
-	$s &= "        settings.ini:  addassociationonstart=true | false" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Association cleanup = Mandatory. FAP removes its context-menu entries when it exits. The registry keys are" & @CRLF
-	$s &= "        volatile and are also discarded when Windows unloads the user's registry hive, including logoff, restart" & @CRLF
-	$s &= "        and power loss. There is no cleanup toggle." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Check for updates on startup = Looks for a newer version in the background each time FAP starts (a message" & @CRLF
-	$s &= "        is only shown when a newer version exists).  The tray menu item ""Check for updates"" checks at any time." & @CRLF
-	$s &= "        (Releases: github.com/ShihabUddinX/FileAssociatorPortable)" & @CRLF
-	$s &= "        settings.ini:  checkupdateonstartup=true | false" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Start minimized = On: FAP starts minimized to the tray.  Off: the main window is shown." & @CRLF
-	$s &= "        settings.ini:  startminimized=true | false" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Disable splash screen = No splash screen when FAP starts." & @CRLF
-	$s &= "        FileAssociatorPortable.ini (next to the exe):  DisableSplash=true" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Close button (X) minimizes to the tray = The close button hides the window in the tray instead of exiting" & @CRLF
-	$s &= "        (use the tray menu item Exit to quit).  Off by default." & @CRLF
-	$s &= "        settings.ini:  closetotray=true | false" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Values:  true, 1, yes, on = on;  false, 0 or blank = off.  Example settings.ini:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "    [settings]" & @CRLF
-	$s &= "    theme=dark" & @CRLF
-	$s &= "    addassociationonstart=true" & @CRLF
-	$s &= "    checkupdateonstartup=true" & @CRLF
-	$s &= "    startminimized=false" & @CRLF
-	$s &= "    closetotray=false" & @CRLF
-	$s &= "    language=en_US" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Settings of older versions are taken over automatically the first time this version starts (no settings.ini" & @CRLF
-	$s &= "yet):  theme and 'commandline=add_gui' (-> add associations on start + start minimized, and its profile" & @CRLF
-	$s &= "name) from profile.ini and DisableUpdateCheck=true from FileAssociatorPortable.ini. The old 'removeonexit'" & @CRLF
-	$s &= "option is ignored because cleanup is mandatory. The old 'commandline' and 'theme' lines are removed from" & @CRLF
-	$s &= "profile.ini." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "NOTE:  The interface uses Segoe UI.  Buttons, checkboxes and combo boxes are custom-drawn on Windows 7 to 11." & @CRLF
-	$s &= "       Windows-owned message/file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Tray Menu:" & @CRLF
-	$s &= "==========" & @CRLF
-	$s &= "Left-click the tray icon to show the main window.  Right-click it to access these options." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Settings = Opens the Settings window directly (the main window is shown first)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Refresh icons now = Sends the SHChangeNotify() system message so Explorer refreshes the icons." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Check for updates = Checks online if a newer version of FAP is available (needs an internet connection)." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Exit = Close FAP." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "The option ""Add associations on start"" is in Settings. Removal on exit is mandatory." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Modes of Operation:" & @CRLF
-	$s &= "===================" & @CRLF
-	$s &= "If run directly, the program starts the GUI where you can add or remove the associations, edit the" & @CRLF
-	$s &= "associations and SendTo menu entries. FAP always removes its context-menu entries when" & @CRLF
-	$s &= "it exits. Windows also discards volatile registry entries when the user's registry hive unloads." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "You can also run the program via command line: FileAssociatorPortable.exe <param1> <param2>" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "<param1> can be one of the following:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "add = Adds the file associations and keeps the GUI running minimized to the tray until exit." & @CRLF
-	$s &= "add_gui = Same as add." & @CRLF
-	$s &= "remove = Removes the file associations, then exits." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "<param2> is an optional parameter and must specify the profile to activate and use.  This parameter is" & @CRLF
-	$s &= "ignored if <param1> is 'remove'.  If it is left out, the last active profile is used (the profile" & @CRLF
-	$s &= "that was selected the last time FAP was used, stored as 'active' in 'Data\Settings\profile.ini')." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Examples -" & @CRLF
-	$s &= "    FileAssociatorPortable.exe add_gui                  (last active profile)" & @CRLF
-	$s &= "    FileAssociatorPortable.exe add_gui DefaultProfile   (this profile)" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Without command line arguments the Settings decide:  'Add associations on start' adds the associations of" & @CRLF
-	$s &= "the last active profile, 'Start minimized' starts the GUI in the tray.  Older versions used" & @CRLF
-	$s &= "'commandline=add_gui' in 'Data\Settings\profile.ini' for this; that line is no longer read (it is taken over" & @CRLF
-	$s &= "into the Settings automatically).  A launcher that can pass arguments can still use the command line above." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Only one copy of the program runs at a time.  If FileAssociatorPortable.exe is started again while it is running" & @CRLF
-	$s &= "(also when it is hidden in the tray or minimized), no second copy is started: the running program shows its main" & @CRLF
-	$s &= "window and comes to the front (an open dialog is brought to the front).  This also works when the running" & @CRLF
-	$s &= "program was started as administrator." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "This also holds for older versions (PortableFileAssociator, earlier FileAssociatorPortable): they cannot run" & @CRLF
-	$s &= "together with this version.  If an older version is running when this one is started, a message asks whether to" & @CRLF
-	$s &= "close the older version and start this one (Yes) or to leave (No).  The older version is closed the way its" & @CRLF
-	$s &= "Exit does it (associations are removed depending on its setting).  If it cannot be closed (ie it runs as" & @CRLF
-	$s &= "administrator) you are asked to close it yourself.  With the command line parameter exit the older version is" & @CRLF
-	$s &= "closed without asking; add / remove are not done while another version runs.  An older version that is started" & @CRLF
-	$s &= "while this version runs just stops, as before." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "If FAP is already running, there is one command line parameter available:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "exit = Close the running instance of FAP. Its temporary file associations are always removed." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Internal parameters:  multi_open and bg_open are used by context-menu entries created for %%1, Background" & @CRLF
-	$s &= "and PortableApps.com environment forwarding.  multi_open_admin and bg_open_admin are the same with ""Run as Admin""" & @CRLF
-	$s &= "(elevated start); env_open runs Recycle Bin entries with the environment.  These are not meant to be started by hand." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "PortableApps.com Platform environment:" & @CRLF
-	$s &= "======================================" & @CRLF
-	$s &= "When FAP is started by the PortableApps.com Platform it captures its language / locale variables and" & @CRLF
-	$s &= "PortableApps.comDisableSplash when associations are added.  Context-menu registry commands then use a small" & @CRLF
-	$s &= "FAP launcher: it applies those values to its own process and starts the target app, which inherits them.  This" & @CRLF
-	$s &= "is process-local; FAP does not change Windows or user-wide environment settings.  Values are captured at Add time." & @CRLF
-	$s &= "The executable path still cannot contain environment-variable references.  Windows does not pass this environment" & @CRLF
-	$s &= "to elevated apps started with ""Run as Admin"". The Send to (PortableApps.com) menu uses the same launcher." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Windows versions:" & @CRLF
-	$s &= "=================" & @CRLF
-	$s &= "FileAssociatorPortable works on Windows 7 to Windows 11 (Windows 7 is the minimum; on older Windows the program" & @CRLF
-	$s &= "shows a message and closes).  Light and Dark themes are available throughout that range:" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "- System follows the Windows app theme where available; Light and Dark can be selected directly.  Buttons," & @CRLF
-	$s &= "  checkboxes and combo-box items are custom-drawn on Windows 7 to 11.  Theme changes apply immediately." & @CRLF
-	$s &= "- Windows-specific dark APIs are only called on supported Windows 10 builds and newer.  The optional" & @CRLF
-	$s &= "  darkmodeapi=false setting disables those OS APIs but keeps FAP's custom-drawn Dark theme." & @CRLF
-	$s &= "- Windows-owned title bars, message/file dialogs, scrollbars and some system menus may still use the Windows theme." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Known Issues / Notes:" & @CRLF
-	$s &= "=====================" & @CRLF
-	$s &= "- FAP's own splash screen is suppressed when PortableApps.comDisableSplash=true is present.  Associations added while" & @CRLF
-	$s &= "  FAP is running under the PortableApps.com Platform pass its language / locale variables to non-elevated" & @CRLF
-	$s &= "  context-menu apps through the process-local launcher.  This does not modify system-wide environment settings." & @CRLF
-	$s &= "- The product is displayed as FileAssociator Portable; the executable remains FileAssociatorPortable.exe (short name FAP).  The old" & @CRLF
-	$s &= "  PortableFileAssociator.ini (DisableSplash / DisableUpdateCheck) is copied to FileAssociatorPortable.ini" & @CRLF
-	$s &= "  automatically; Data\settings and the INI files keep their names, so profiles keep working.  The registry" & @CRLF
-	$s &= "  entries now use the prefix FAP_ (before: PortableFileAssoc_ / PFA_).  Entries added by the old version start" & @CRLF
-	$s &= "  the old exe and are not found by the new one: remove the associations with the old version first (or Remove," & @CRLF
-	$s &= "  then Add once with the new exe)." & @CRLF
-	$s &= "- Windows protects extension defaults.  FAP preserves an existing UserChoice; the saved Default FAP Association" & @CRLF
-	$s &= "  is used for double-click only when Windows permits it.  Change protected defaults through Windows Settings > Default apps." & @CRLF
-	$s &= "- Windows 11 shows these registry-based context-menu entries under ""Show more options""; native modern-menu integration is not implemented." & @CRLF
-	$s &= "- 'Single file type' relies on the Windows verb setting MultiSelectModel=Single." & @CRLF
-	$s &= "- Mixed file-and-folder selections use AllFilesystemObjects; FAP dispatches each item to its file or folder command." & @CRLF
-	$s &= "- Windows-owned message boxes, input boxes, file dialogs, scrollbars and some system menus are not custom themed." & @CRLF
-	$s &= "- Background entries do not appear in virtual folders such as This PC or Control Panel." & @CRLF
-	$s &= "- File extension entries are also written to SystemFileAssociations\.<ext>\shell, so they show up even when" & @CRLF
-	$s &= "  Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4).  Use" & @CRLF
-	$s &= "  Remove File Associations and then Add File Associations once after updating." & @CRLF
-	$s &= "- ""Run as Admin"" shows the Windows confirmation (UAC) every time the entry is used.  It is not available for" & @CRLF
-	$s &= "  the Recycle Bin." & @CRLF
-	$s &= "- After updating FAP, use Remove File Associations and then Add File Associations once, so the new" & @CRLF
-	$s &= "  commands (%%1, Run as Admin, Folder Command, mixed file/folder dispatch, PortableApps.com environment forwarding)" & @CRLF
-	$s &= "  are written to the registry." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Owner / Trademark:" & @CRLF
-	$s &= "==================" & @CRLF
-	$s &= "FileAssociator Portable is owned by ShihabUddinX.  ShihabUddinX is a trademark of ShihabUddinX." & @CRLF
-	$s &= "Original work by Erik Pilsits." & @CRLF
-	Return $s
-EndFunc
-#EndRegion Embedded Readme
