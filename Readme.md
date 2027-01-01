@@ -18,7 +18,6 @@ Take your file associations with you. Open local files with your portable applic
 - [Profile](#profile)
 - [Settings](#settings)
 - [Tray menu](#tray-menu)
-- [System Restore](#system-restore)
 - [Modes of operation](#modes-of-operation)
 - [Known issues / notes](#known-issues--notes)
 
@@ -42,11 +41,10 @@ Take your file associations with you. Open local files with your portable applic
 | Control | What it does |
 |---|---|
 | **Add File Associations** | Writes all enabled associations of the active profile to the registry (HKCU only). |
-| **Remove File Associations** | Removes FAP's active context-menu entries and SendTo shortcuts. |
+| **Remove File Associations** | Removes FAP's active context-menu entries and its Send to (PortableApps.com) submenu. |
 | **Associations** | Opens the association editor (context-menu entries). |
 | **File Types** | Lists associated extensions and configures Global Icons. |
 | **SendTo** | Opens the SendTo editor. |
-| **Create System Restore Point** | Creates a Windows restore point (see [System Restore](#system-restore)). |
 | **Profile** | Profile selection and profile buttons (see [Profile](#profile)). |
 | **Settings** (gear icon, bottom right) | Theme, startup, update, splash-screen and close-to-tray options (see [Settings](#settings)). |
 | **Version** | The version number (e.g. `v3.0.1.1`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
@@ -276,14 +274,15 @@ FAP adds extension-specific context-menu verbs under `SystemFileAssociations` an
 
 ## SendTo
 
-Shortcuts defined here show up in the system's **Send to →** context menu.
+Items defined here appear in a separate **Send to (PortableApps.com)** submenu beside Windows' built-in **Send to** entry. The submenu and its commands are volatile registry entries: they are removed when FAP exits and discarded when the user hive unloads. No SendTo-folder shortcuts are created. A target receives all selected files or folders in one launch.
 
 | Control | Description |
 |---|---|
-| **ListView** | Lists the defined shortcut names and targets. Drag and drop files or folders onto it to add shortcuts (you are asked for a shortcut name and optional parameters). |
-| **Add...** | Add a shortcut by browsing to it. |
-| **Remove** | Remove a shortcut from the list. |
-| **Clear** | Clear all shortcuts from the list. |
+| **ListView** | Lists menu item names and target commands. Drag and drop files or folders onto it to add an item (you are asked for a name and optional parameters). Double-click an item or select it and click **Edit** to change its name or command. |
+| **Add...** | Add a menu item by browsing to its target application. |
+| **Edit** | Change the selected item's name or target command. |
+| **Remove** | Remove the selected item. |
+| **Clear** | Clear all items from the list. |
 | **Save** | Save the current settings. |
 | **Done** | Close the dialog (asks to save unsaved changes). |
 | **Close button (X)** | Works like **Cancel**: the window is closed without saving and without asking (unsaved changes are lost). |
@@ -380,17 +379,9 @@ Left-click the tray icon to show the main window. Right-click it to access these
 
 ---
 
-## System Restore
-
-While nothing destructive should happen as a result of using this app, it's always a good idea to have a backup. Press **Create System Restore Point** to create one.
-
-Remember, this is a safety measure. Under normal circumstances, adding and removing the file associations is all that is necessary.
-
----
-
 ## Modes of operation
 
-If run directly, the program starts the GUI where you can add or remove associations, edit associations and SendTo entries, or create a restore point. FAP always removes its context-menu entries when it exits; Windows also discards volatile registry entries when the user's registry hive unloads. File-type default-handler editing and other persistent File Types changes are disabled.
+If run directly, the program starts the GUI where you can add or remove associations and edit associations and SendTo menu entries. FAP always removes its context-menu entries when it exits; Windows also discards volatile registry entries when the user's registry hive unloads. File-type default-handler editing and other persistent File Types changes are disabled.
 
 You can also run the program from the command line:
 
@@ -431,7 +422,7 @@ If FAP is already running, one command line parameter is available:
 
 When FAP is started by the PortableApps.com Platform, it captures its language/locale variables and `PortableApps.comDisableSplash` when associations are added. Context-menu registry commands then use a small FAP launcher: it applies those values to its own process and starts the target app, which inherits them. This is process-local; FAP does not change Windows or user-wide environment settings. The values are captured at Add time.
 
-The executable path still cannot contain environment-variable references. Windows does not pass this environment to elevated apps started with **Run as Admin**, and SendTo shortcuts do not use the launcher.
+The executable path still cannot contain environment-variable references. Windows does not pass this environment to elevated apps started with **Run as Admin**. The Send to (PortableApps.com) menu uses the same process-local launcher for PortableApps.com values.
 
 ---
 
