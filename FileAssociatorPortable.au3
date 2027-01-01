@@ -1,7 +1,5 @@
 #NoTrayIcon
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
-#AutoIt3Wrapper_icon=App\AppInfo\appicon.ico
-#AutoIt3Wrapper_outfile=..\..\FileAssociatorPortable.exe
 #AutoIt3Wrapper_Compression=4
 #AutoIt3Wrapper_res_requestedExecutionLevel=asInvoker
 #AutoIt3Wrapper_Res_Comment=Create custom portable file associations and context menus.
@@ -33,7 +31,7 @@
 #pragma compile(LegalCopyright, Copyright ShihabUddinX. Original work by Erik Pilsits)
 #pragma compile(LegalTrademarks, ShihabUddinX)
 #pragma compile(Comments, Create custom portable file associations and context menus.)
-#pragma compile(Icon, App\AppInfo\appicon.ico)
+#pragma compile(Icon, ..\..\App\AppInfo\appicon.ico)
 
 #include <_RegFunc.au3>
 #include <_SplashData.au3>
