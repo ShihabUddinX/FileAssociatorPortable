@@ -144,11 +144,12 @@ Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
 Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
 Global Const $volatilePrefix = "FAPV_6B5A2D91E84C_"
 Global Const $volatileStateKey = "HKCU\Software\Classes\" & $volatilePrefix & "State"
+Global Const $sendToMenuRoot = "HKCU\Software\Classes\AllFilesystemObjects\shell\" & $volatilePrefix & "PortableSendTo"
 Global $fLegacyCleanup = False, $fVolatileWriteFailed = False, $fExitCleanupAttempted = False
 Global $sPAEnv = "" ; encoded PortableApps.com environment values captured when associations are added
 Global $state, $iconchange, $rebuild, $aMouse
 
-Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button4, $Button6, $Button8
+Global $contextGUI, $nGUI, $Button1, $Button2, $Button3, $Button6, $Button8
 Global $nProfile, $nNew, $nClone, $nRename, $nRemove
 Global $aProfIcons[5][2], $fGDIP = False ; action icon bitmaps (profile buttons + Settings): [n][0] = normal, [n][1] = disabled
 Global $iThemeMode = 0, $fDark = False ; theme: 0 = system, 1 = light, 2 = dark
@@ -181,7 +182,7 @@ Global $iAssocIcon, $iAssocIconBrowse, $iAssocIconIndex, $iAssocIconPreview
 Global $teGUI, $hTypeLV, $hTypeHdr = 0, $typeEditBtn, $tecancel, $sTypeEdit = "" ; File Types: list window + editor window
 Global $tGUI, $icondisplay, $ftypelist, $ftypeAssocFilter, $defassoclist, $hideext, $copyhost, $hostoverride, $ftypeicon, $iconbrowse, $iconindex, $indexupdown, $savetypes, $donetypes
 Global $showNewMenu, $newMenuName, $useTemplate, $templateFile
-Global $sGUI, $hsLV, $sAdd, $sRemove, $sClear, $sSave, $sDone, $sDummy, $pWndProc = 0, $oldWndProc = 0, $sChanges
+Global $sGUI, $hsLV, $sAdd, $sEdit, $sRemove, $sClear, $sSave, $sDone, $sDummy, $pWndProc = 0, $oldWndProc = 0, $sChanges
 
 Global $aDefaultAssociations[1] = [0], $aDropFiles[1] = [0]
 
@@ -232,11 +233,16 @@ _LegacyCleanupOtherProfiles()
 OnAutoItExitRegister("_CleanupAssociationsOnExit")
 If _RegKeyExists($volatileStateKey) Then
 	If _RemoveVolatileAssociations() Then
-		_DoSendToShortcuts(False)
 		_RefreshNow()
 	Else
 		_LanguageMsgBox(48, _LanguageText("Temporary association cleanup"), _LanguageText("Some previous temporary registry entries could not be removed."))
 	EndIf
+EndIf
+If Not _RemoveLegacySendToShortcuts() Then
+	_LanguageMsgBox(48, _LanguageText("SendTo"), _LanguageText("Could not remove an old SendTo shortcut from the user profile."))
+EndIf
+If Not _SendToMenuApply(False) Then
+	_LanguageMsgBox(48, _LanguageText("SendTo"), _LanguageText("Could not remove the previous SendTo menu from the registry."))
 EndIf
 
 FileChangeDir(@ScriptDir) ; set working directory
@@ -565,7 +571,7 @@ Func _RemoveLegacyAssociationData()
 	Next
 	_RemoveFtypeSettings(True)
 	_RefreshNow()
-	_DoSendToShortcuts(False)
+	_SendToMenuApply(False)
 	$associni = $sAssocINI
 	$typesini = $sTypesINI
 	$sendtoini = $sSendToINI
@@ -848,7 +854,7 @@ Func _InitAllGUIs($guimode = "")
 	GUISetState()
 #Region	===== main GUI & tray
 	; Main window: wider layout with clearer grouping and more comfortable spacing.
-	$nGUI = GUICreate(_LanguageText("FileAssociatorPortable"), 390, 580, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
+	$nGUI = GUICreate(_LanguageText("FileAssociatorPortable"), 390, 500, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $WS_MINIMIZEBOX))
 	_AppGUIFont($nGUI)
 	DllCall("user32.dll", "bool", "ChangeWindowMessageFilterEx", "hwnd", $nGUI, "uint", $wndMSG, "dword", 1, "ptr", 0) ; MSGFLT_ALLOW: a second start (normal rights) can message this window (also as administrator)
 
@@ -864,40 +870,34 @@ Func _InitAllGUIs($guimode = "")
 	$Button8 = GUICtrlCreateButton("SendTo", 252, 151, 104, 40, $BS_MULTILINE)
 	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
 
-	; System restore
-	GUICtrlCreateGroup(" System Restore ", 16, 250, 358, 76)
-	$Button4 = GUICtrlCreateButton("Create System Restore Point", 30, 275, 330, 34, $BS_MULTILINE)
-	_LanguageSetTip(-1, "Create a System Restore Point.")
-	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
-
 	; Profile management
-	GUICtrlCreateGroup(" Profile ", 16, 342, 358, 142)
-	$nProfile = GUICtrlCreateCombo("", 30, 366, 330, 28, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
-	$nNew = GUICtrlCreatePic("", 68, 413, 32, 32)
+	GUICtrlCreateGroup(" Profile ", 16, 250, 358, 142)
+	$nProfile = GUICtrlCreateCombo("", 30, 274, 330, 28, BitOR($CBS_DROPDOWNLIST, $CBS_AUTOHSCROLL, $WS_VSCROLL))
+	$nNew = GUICtrlCreatePic("", 68, 321, 32, 32)
 	_LanguageSetTip(-1, "New profile")
 	GUICtrlSetCursor(-1, 0)
-	$nClone = GUICtrlCreatePic("", 142, 413, 32, 32)
+	$nClone = GUICtrlCreatePic("", 142, 321, 32, 32)
 	_LanguageSetTip(-1, "Clone profile")
 	GUICtrlSetCursor(-1, 0)
-	$nRename = GUICtrlCreatePic("", 216, 413, 32, 32)
+	$nRename = GUICtrlCreatePic("", 216, 321, 32, 32)
 	_LanguageSetTip(-1, "Rename profile")
 	GUICtrlSetCursor(-1, 0)
-	$nRemove = GUICtrlCreatePic("", 290, 413, 32, 32)
+	$nRemove = GUICtrlCreatePic("", 290, 321, 32, 32)
 	_LanguageSetTip(-1, "Remove profile")
 	GUICtrlSetCursor(-1, 0)
 	GUICtrlCreateGroup ("",-99,-99,1,1)  ;close group
-	$aMutedLbl[0][0] = GUICtrlCreateLabel("Profile actions", 30, 450, 330, 18)
+	$aMutedLbl[0][0] = GUICtrlCreateLabel("Profile actions", 30, 358, 330, 18)
 	$aMutedLbl[0][1] = 0x666666
 	GUICtrlSetFont(-1, 8.5, 400, 0, "Segoe UI")
 	GUICtrlSetColor(-1, 0x666666)
 
-	$aMutedLbl[1][0] = GUICtrlCreateLabel("v" & $version, 16, 545)
+	$aMutedLbl[1][0] = GUICtrlCreateLabel("v" & $version, 16, 465)
 	$aMutedLbl[1][1] = 0x777777
 	GUICtrlSetFont(-1, 8.5, 400, 0, "Segoe UI")
 	GUICtrlSetColor(-1, 0x777777)
 
 	; settings icon (opens the Settings window: theme, start / exit options, ...)
-	$nSettings = GUICtrlCreatePic("", 342, 533, 32, 32)
+	$nSettings = GUICtrlCreatePic("", 342, 453, 32, 32)
 	_LanguageSetTip(-1, "Settings")
 	GUICtrlSetCursor(-1, 0)
 
@@ -924,7 +924,6 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetOnEvent($Button1, "_AddAssociations")
 	GUICtrlSetOnEvent($Button2, "_RemoveAssociations")
 	GUICtrlSetOnEvent($Button3, "_EditAssocINI")
-	GUICtrlSetOnEvent($Button4, "_CreateRestorePoint")
 	GUICtrlSetOnEvent($Button6, "_TypesEditGUI")
 	GUICtrlSetOnEvent($Button8, "_SendToGUI")
 	GUICtrlSetOnEvent($nProfile, "_SetProfileEvent")
@@ -1185,7 +1184,7 @@ Func _InitAllGUIs($guimode = "")
 	$sGUI = GUICreate("SendTo Configuration", 760, 430, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU), $WS_EX_TOOLWINDOW, $nGUI)
 	_AppGUIFont($sGUI)
 	GUISetOnEvent($GUI_EVENT_CLOSE, "_sCancelGUI") ; close button (X) = Cancel (Done asks to save, X does not)
-	$hsLV = _GUICtrlListView_Create($sGUI, "Shortcut Name|Path", 10, 10, 740, 320, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS), _
+	$hsLV = _GUICtrlListView_Create($sGUI, "Menu item|Target command", 10, 10, 740, 320, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS), _
 																					$WS_EX_ACCEPTFILES)
 	_GUICtrlListView_SetExtendedListViewStyle($hsLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
 	_GUICtrlListView_SetColumnWidth($hsLV, 0, 180)
@@ -1199,13 +1198,15 @@ Func _InitAllGUIs($guimode = "")
 	GUICtrlSetFont(-1, 8, 400, 2, "Segoe UI")
 	GUICtrlSetColor(-1, 0x555555)
 	$sAdd = GUICtrlCreateButton("Add...", 10, 378, 110, 36, $BS_MULTILINE)
-	$sRemove = GUICtrlCreateButton("Remove", 130, 378, 110, 36, $BS_MULTILINE)
-	$sClear = GUICtrlCreateButton("Clear", 250, 378, 110, 36, $BS_MULTILINE)
+	$sEdit = GUICtrlCreateButton("Edit", 130, 378, 110, 36, $BS_MULTILINE)
+	$sRemove = GUICtrlCreateButton("Remove", 250, 378, 110, 36, $BS_MULTILINE)
+	$sClear = GUICtrlCreateButton("Clear", 370, 378, 110, 36, $BS_MULTILINE)
 	$sSave = GUICtrlCreateButton("Save", 530, 378, 100, 36, $BS_MULTILINE)
 	$sDone = GUICtrlCreateButton("Done", 640, 378, 110, 36, $BS_MULTILINE)
 	$sDummy = GUICtrlCreateDummy()
 
 	GUICtrlSetOnEvent($sAdd, "_AddSendTo")
+	GUICtrlSetOnEvent($sEdit, "_EditSendTo")
 	GUICtrlSetOnEvent($sClear, "_ClearSendTo")
 	GUICtrlSetOnEvent($sRemove, "_RemoveSendTo")
 	GUICtrlSetOnEvent($sSave, "_SaveSendTo")
@@ -1529,23 +1530,6 @@ Func _RestoreMainGUI()
 	GUISetState(@SW_RESTORE, $nGUI)
 EndFunc
 #EndRegion Main GUI Functions
-#Region System Restore functions
-Func _CreateRestorePoint()
-	Local $name = _InputName("System Restore", "Enter a name for this restore point:", "", $nGUI)
-	If $name <> "" Then
-		Local $objSR = ObjGet("winmgmts:{impersonationLevel=impersonate}!root/default:SystemRestore")
-		If Not IsObj($objSR) Then
-			_LanguageMsgBox(48, "Error", "Could not access System Restore.", 0, $nGUI)
-			Return
-		EndIf
-		GUISetCursor(15, 1, $nGUI)
-		Local $ret = $objSR.CreateRestorePoint($name, 12, 100) ; APPLICATION_INSTALL, BEGIN_SYSTEM_CHANGE
-		GUISetCursor()
-		If $ret Then _LanguageMsgBox(48, "Error", "Error creating Restore Point.", 0, $nGUI)
-		$objSR = 0
-	EndIf
-EndFunc
-#EndRegion System Restore functions
 #Region Association GUI Functions
 ;=======================================================================================
 ; Association GUI Functions
@@ -2441,6 +2425,7 @@ Func _MY_WM_NOTIFY($hWnd, $Msg, $wParam, $lParam)
 	; double-click in the association list: open the editor outside of the message handler
 	If $hWnd = $aGUI And $hFrom = $hAssocLV And $iCode = -3 Then AdlibRegister("_AssocDblClick", 10) ; NM_DBLCLK
 	If $hWnd = $tGUI And $hFrom = $hTypeLV And $iCode = -3 Then AdlibRegister("_TypeDblClick", 10) ; NM_DBLCLK: file type list
+	If $hWnd = $sGUI And $hFrom = $hsLV And $iCode = -3 Then AdlibRegister("_SendToDblClick", 10) ; NM_DBLCLK
 	; dark theme: paint the list view headers
 	If $fDark And $iCode = -12 Then ; NM_CUSTOMDRAW
 		If $hFrom = $hAssocHdr Or $hFrom = $hsHdr Or $hFrom = $hGroupHdr Or $hFrom = $hTypeHdr Then Return _ThemeHeaderDraw($hFrom, $lParam)
@@ -2971,13 +2956,13 @@ Func _sDropAction()
 	; change to MSG mode and create our GUI
 	Opt("GUIOnEventMode", 0)
 
-	Local $gui = GUICreate("Shortcut Name", 418, 174, -1, -1, $WS_CAPTION, $WS_EX_TOOLWINDOW, $sGUI)
+	Local $gui = GUICreate("Add SendTo item", 418, 174, -1, -1, $WS_CAPTION, $WS_EX_TOOLWINDOW, $sGUI)
 	_AppGUIFont($gui)
-	GUICtrlCreateLabel("Enter a name for this shortcut and any optional parameters:", 8, 8, 402, 17)
+	GUICtrlCreateLabel("Enter a menu item name and optional parameters:", 8, 8, 402, 17)
 	Local $scLabel = GUICtrlCreateLabel("", 20, 36, 402, 17)
-	GUICtrlCreateLabel("Shortcut Name:", 8, 84, 78, 17)
+	GUICtrlCreateLabel("Menu item:", 8, 84, 78, 17)
 	GUICtrlCreateLabel("Parameters (optional):", 8, 116, 106, 17)
-	Local $scName = GUICtrlCreateInput("New Shortcut", 96, 78, 313, 21)
+	Local $scName = GUICtrlCreateInput("New item", 96, 78, 313, 21)
 	Local $scParams = GUICtrlCreateInput("", 120, 110, 289, 21)
 	Local $scOK = GUICtrlCreateButton("OK", 152, 140, 49, 25)
 	Local $scCancel = GUICtrlCreateButton("Cancel", 216, 140, 49, 25)
@@ -2993,7 +2978,7 @@ Func _sDropAction()
 		$path = DllCall("shlwapi.dll", "int", "PathCompactPathW", "hwnd", 0, "wstr", $file, "uint", 525)
 		$path = $path[2]
 		GUICtrlSetData($scLabel, $path)
-		GUICtrlSetData($scName, "New Shortcut")
+		GUICtrlSetData($scName, _LanguageText("New item"))
 		GUICtrlSetData($scParams, "")
 
 		While 1
@@ -3006,7 +2991,7 @@ Func _sDropAction()
 						$err = 0 ; reset err condition
 						For $j = 0 To _GUICtrlListView_GetItemCount($hsLV) - 1
 							If $name = _GUICtrlListView_GetItemText($hsLV, $j) Then
-								_LanguageMsgBox(48, "Error", "This shortcut name already exists." & @CRLF & "Please choose another name.", 0, $sGUI)
+								_LanguageMsgBox(48, "Error", "This menu item name already exists." & @CRLF & "Please choose another name.", 0, $sGUI)
 								$err = 1
 								ExitLoop ; exit for loop
 							EndIf
@@ -3054,14 +3039,82 @@ Func _RemoveSendTo()
 	$sChanges = True
 EndFunc
 
+Func _EditSendTo()
+	Local $aSel = _GUICtrlListView_GetSelectedIndices($hsLV, True), $iSel, $sName, $sCommand
+	If Not IsArray($aSel) Or $aSel[0] < 1 Then
+		_LanguageMsgBox(0 + 64, "SendTo", "Select a SendTo target first.", 0, $sGUI)
+		Return
+	EndIf
+	$iSel = $aSel[1]
+	$sName = _GUICtrlListView_GetItemText($hsLV, $iSel, 0)
+	$sCommand = _GetFullCommand(_GUICtrlListView_GetItemText($hsLV, $iSel, 1))
+	GUISetState(@SW_DISABLE, $sGUI)
+	Opt("GUIOnEventMode", 0)
+
+	Local $gui = GUICreate("Edit SendTo target", 560, 176, -1, -1, $WS_CAPTION, $WS_EX_TOOLWINDOW, $sGUI)
+	_AppGUIFont($gui)
+	GUICtrlCreateLabel("Menu item:", 10, 16, 110, 20)
+	Local $iName = GUICtrlCreateInput($sName, 125, 12, 420, 24)
+	GUICtrlCreateLabel("Target command:", 10, 54, 110, 20)
+	Local $iCommand = GUICtrlCreateInput($sCommand, 125, 50, 420, 24)
+	Local $iSave = GUICtrlCreateButton("Save", 192, 112, 80, 30)
+	Local $iCancel = GUICtrlCreateButton("Cancel", 280, 112, 80, 30)
+	_LanguageApplyGUI($gui)
+	_ThemeApply($gui)
+	GUISetState(@SW_SHOW, $gui)
+
+	Local $iMsg, $sNewName, $sNewCommand, $bSaved = False, $bDuplicate, $j
+	While 1
+		$iMsg = GUIGetMsg()
+		Switch $iMsg
+			Case $iSave
+				$sNewName = StringStripWS(GUICtrlRead($iName), 3)
+				$sNewCommand = StringStripWS(GUICtrlRead($iCommand), 3)
+				If $sNewName = "" Or $sNewCommand = "" Then
+					_LanguageMsgBox(48, "SendTo", "Menu item and target command cannot be blank.", 0, $gui)
+					ContinueLoop
+				EndIf
+				$bDuplicate = False
+				For $j = 0 To _GUICtrlListView_GetItemCount($hsLV) - 1
+					If $j <> $iSel And $sNewName = _GUICtrlListView_GetItemText($hsLV, $j, 0) Then
+						_LanguageMsgBox(48, "Error", "This menu item name already exists." & @CRLF & "Please choose another name.", 0, $gui)
+						$bDuplicate = True
+						ExitLoop
+					EndIf
+				Next
+				If $bDuplicate Then ContinueLoop
+				_GUICtrlListView_SetItemText($hsLV, $iSel, $sNewName, 0)
+				_GUICtrlListView_SetItemText($hsLV, $iSel, _GetRelCommand($sNewCommand), 1)
+				$sChanges = True
+				$bSaved = True
+				ExitLoop
+			Case $iCancel, $GUI_EVENT_CLOSE
+				ExitLoop
+		EndSwitch
+	WEnd
+	GUIDelete($gui)
+	Opt("GUIOnEventMode", 1)
+	GUISetState(@SW_ENABLE, $sGUI)
+	WinActivate($sGUI)
+	If $bSaved Then _GUICtrlListView_SetColumnWidth($hsLV, 1, $LVSCW_AUTOSIZE_USEHEADER)
+EndFunc
+
+Func _SendToDblClick()
+	AdlibUnRegister("_SendToDblClick")
+	_EditSendTo()
+EndFunc
+
 Func _SaveSendTo()
 	If Not $sChanges Then Return True
+	Local $bApplied = True
 	; check for state
 	If $state = 1 Then
 		; running
 		If 6 = _LanguageMsgBox(4 + 32, "SendTo", "Saving while associations are active will immediately apply" & @CRLF & "the new settings.  Continue?", 0, $sGUI) Then
-			; remove current shortcuts
-			_DoSendToShortcuts(False)
+			If Not _SendToMenuApply(False) Then
+				_LanguageMsgBox(16, "Error", "Could not remove the current SendTo menu before applying changes.")
+				Return False
+			EndIf
 		Else
 			Return False ; don't close the dialog from close func
 		EndIf
@@ -3073,8 +3126,17 @@ Func _SaveSendTo()
 		IniWrite($sendtoini, "sendto", _GUICtrlListView_GetItemText($hsLV, $i), _GetRelCommand(_GUICtrlListView_GetItemText($hsLV, $i, 1)))
 	Next
 	$sChanges = False
-	If $state = 1 Then _DoSendToShortcuts() ; apply new shortcuts
-	_LanguageMsgBox(64, "SendTo", "Saved.", 0, $sGUI)
+	If $state = 1 Then
+		$fVolatileWriteFailed = False
+		If Not _SendToMenuApply() Then
+			_SendToMenuApply(False)
+			_LanguageMsgBox(16, "Error", "Could not apply the SendTo menu. Remove and add associations again to retry.")
+			$bApplied = False
+		Else
+			_RefreshNow()
+		EndIf
+	EndIf
+	If $bApplied Then _LanguageMsgBox(64, "SendTo", "Saved.", 0, $sGUI)
 	Return True ; close the dialog from close func
 EndFunc
 
@@ -3434,25 +3496,44 @@ Func _RemoveFtypeSettings($fFinal = False)
 	EndIf
 EndFunc
 
-Func _DoSendToShortcuts($fAdd = True)
-	Local $aSplit
+Func _SendToMenuApply($fAdd = True)
+	If Not $fAdd Then
+		If _RegKeyExists($sendToMenuRoot) And RegDelete($sendToMenuRoot) = 0 Then Return False
+		Return True
+	EndIf
+
+	If _RegKeyExists($sendToMenuRoot) And RegDelete($sendToMenuRoot) = 0 Then Return False
+	Local $aItems = IniReadSection($sendtoini, "sendto")
+	If Not IsArray($aItems) Then Return True
+	If $aItems[0][0] = 0 Then Return True
+	_VolatileRegWrite($sendToMenuRoot, "MUIVerb", "REG_SZ", _LanguageText("Send to (PortableApps.com)"))
+	_VolatileRegWrite($sendToMenuRoot, "SubCommands", "REG_SZ", "")
+	For $i = 1 To $aItems[0][0]
+		Local $sName = StringStripWS($aItems[$i][0], 3)
+		Local $sCommand = StringStripWS(_GetFullCommand($aItems[$i][1]), 3)
+		If $sName = "" Or $sCommand = "" Then ContinueLoop
+		Local $sVerb = $sendToMenuRoot & "\shell\" & $volatilePrefix & "Target_" & $i
+		_WriteVerb($sVerb, $sName, _RegCommand($sCommand & " %%1"), "")
+	Next
+	Return Not $fVolatileWriteFailed
+EndFunc
+
+Func _RemoveLegacySendToShortcuts()
 	Local Const $CSIDL_SENDTO = 0x0009
 	Local Const $CSIDL_FLAG_NO_ALIAS = 0x1000
 	Local Const $SHGFP_TYPE_CURRENT = 0x0000
-	Local $aItems = IniReadSection($sendtoini, "sendto")
-	If IsArray($aItems) Then
-		Local $SendTo = _WinAPI_SHGetFolderPath(BitOR($CSIDL_FLAG_NO_ALIAS, $CSIDL_SENDTO), $SHGFP_TYPE_CURRENT)
-		If @error Then Return ; some error getting SendTo location
-		For $i = 1 To $aItems[0][0]
-			If $fAdd Then
-				; [0] = exe path, [1] = args
-				$aSplit = _CommandSplit(_GetFullCommand($aItems[$i][1]))
-				FileCreateShortcut($aSplit[0], $SendTo & "\" & $aItems[$i][0] & " FAP.lnk", "", $aSplit[1])
-			Else
-				FileDelete($SendTo & "\" & $aItems[$i][0] & " FAP.lnk")
-			EndIf
-		Next
-	EndIf
+	Local $sSendToFolder = _WinAPI_SHGetFolderPath(BitOR($CSIDL_FLAG_NO_ALIAS, $CSIDL_SENDTO), $SHGFP_TYPE_CURRENT)
+	If @error Then Return False
+	Local $hSearch = FileFindFirstFile($sSendToFolder & "\* FAP.lnk")
+	If $hSearch = -1 Then Return True
+	Local $sFile, $bOk = True
+	While 1
+		$sFile = FileFindNextFile($hSearch)
+		If @error Then ExitLoop
+		If Not FileDelete($sSendToFolder & "\" & $sFile) Then $bOk = False
+	WEnd
+	FileClose($hSearch)
+	Return $bOk
 EndFunc
 
 Func _FileAssociations($work)
@@ -3561,9 +3642,10 @@ Func _FileAssociations($work)
 					EndIf
 				Next
 			Next
+			If Not _SendToMenuApply() Then $fVolatileWriteFailed = True
 			If $fVolatileWriteFailed Then
 				If _RemoveVolatileAssociations() Then
-					_DoSendToShortcuts(False)
+					_SendToMenuApply(False)
 					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be created. Partial associations were removed."))
 				Else
 					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be created or removed. Please use Remove File Associations before retrying."))
@@ -3571,7 +3653,6 @@ Func _FileAssociations($work)
 				Return
 			EndIf
 			_RefreshNow()
-			_DoSendToShortcuts()
 		Case "remove" ; remove context menu entries
 			If $state = 0 And Not _RegKeyExists($volatileStateKey) Then Return
 			If Not _RemoveVolatileAssociations() Then
@@ -3579,7 +3660,7 @@ Func _FileAssociations($work)
 				Return
 			EndIf
 			_RefreshNow()
-			_DoSendToShortcuts(False)
+			_SendToMenuApply(False)
 		Case Else ; invalid commandline
 			_LanguageMsgBox(16, "Error", "Invalid argument.")
 			Exit
@@ -3596,6 +3677,7 @@ Func _Exit()
 	AdlibUnRegister("_ThemeFollowSystem")
 	AdlibUnRegister("_AssocDblClick")
 	AdlibUnRegister("_TypeDblClick")
+	AdlibUnRegister("_SendToDblClick")
 	AdlibUnRegister("_ShowFromSecondInstance")
 	_CleanupAssociationsOnExit()
 	; reset original listview window procedure and free the callback
@@ -5470,7 +5552,7 @@ Func _LanguageUpdateListViewHeaders()
 	_LanguageSetListViewHeaders($hAssocLV, "Name|Group|Targets|Options|State")
 	_LanguageSetListViewHeaders($hGroupLV, "Name|Entries")
 	_LanguageSetListViewHeaders($hTypeLV, "File Type|Association|Default FAP Association|Icon|Options")
-	_LanguageSetListViewHeaders($hsLV, "Shortcut Name|Path")
+	_LanguageSetListViewHeaders($hsLV, "Menu item|Target command")
 EndFunc
 
 Func _LanguageSetListViewHeaders($hListView, $sHeaders)
@@ -6226,15 +6308,12 @@ Func _ReadmeText()
 	$s &= "============" & @CRLF
 	$s &= "Add File Associations    = Writes all enabled associations of the active profile to the registry (HKCU only)." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Remove File Associations = Removes FAP's active context-menu entries and SendTo shortcuts." & @CRLF
+	$s &= "Remove File Associations = Removes FAP's active context-menu entries and Send to (PortableApps.com) menu." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Configuration:" & @CRLF
 	$s &= "   Associations = Opens the association editor (context-menu entries)." & @CRLF
 	$s &= "   File Types   = Lists associated extensions and configures Global Icons." & @CRLF
 	$s &= "   SendTo       = Opens the SendTo editor." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "System Restore:" & @CRLF
-	$s &= "   Create System Restore Point = Creates a Windows restore point (see ""System Restore"" below)." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Profile  = Profile selection and the profile buttons (see ""Profile"" below)." & @CRLF
 	$s &= "" & @CRLF
@@ -6482,16 +6561,20 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "SendTo:" & @CRLF
 	$s &= "=======" & @CRLF
-	$s &= "Shortcuts defined here will show up in the system's 'Send to ->' context menu." & @CRLF
+	$s &= "Items appear in a separate volatile 'Send to (PortableApps.com)' submenu beside Windows' built-in Send to." & @CRLF
+	$s &= "The menu and commands are registry entries removed when FAP exits or the user hive unloads; no SendTo" & @CRLF
+	$s &= "folder shortcuts are created. Each target receives all selected files / folders in one launch." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "ListView = Lists the currently defined shortcut names and targets.  Drag-and-drop files / folders onto this" & @CRLF
-	$s &= "           control to add new shortcuts (you are asked for a shortcut name and optional parameters)." & @CRLF
+	$s &= "ListView = Lists the menu item names and target commands. Drag-and-drop files / folders onto this control" & @CRLF
+	$s &= "           to add an item (you are asked for a name and optional parameters). Double-click or select Edit to change one." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Add... = Add a shortcut by browsing to it." & @CRLF
+	$s &= "Add... = Add a menu item by browsing to its target application." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Remove = Remove a shortcut from the listview." & @CRLF
+	$s &= "Edit = Change the selected menu item name or target command." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "Clear = Clear all shortcuts from the listview." & @CRLF
+	$s &= "Remove = Remove a menu item from the listview." & @CRLF
+	$s &= "" & @CRLF
+	$s &= "Clear = Clear all menu items from the listview." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Save = Save the current settings." & @CRLF
 	$s &= "" & @CRLF
@@ -6604,19 +6687,10 @@ Func _ReadmeText()
 	$s &= "" & @CRLF
 	$s &= "The option ""Add associations on start"" is in Settings. Removal on exit is mandatory." & @CRLF
 	$s &= "" & @CRLF
-	$s &= "System Restore:" & @CRLF
-	$s &= "===============" & @CRLF
-	$s &= "While nothing destructive should happen as a result of using this app, it's always a good idea to have a backup." & @CRLF
-	$s &= "Press the Create System Restore Point button to create a System Restore Point." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "Remember, this is a safety measure.  Under normal circumstances, Adding and Removing the file associations is" & @CRLF
-	$s &= "all that is necessary." & @CRLF
-	$s &= "" & @CRLF
-	$s &= "" & @CRLF
 	$s &= "Modes of Operation:" & @CRLF
 	$s &= "===================" & @CRLF
 	$s &= "If run directly, the program starts the GUI where you can add or remove the associations, edit the" & @CRLF
-	$s &= "associations and SendTo entries, or create a restore point. FAP always removes its context-menu entries when" & @CRLF
+	$s &= "associations and SendTo menu entries. FAP always removes its context-menu entries when" & @CRLF
 	$s &= "it exits. Windows also discards volatile registry entries when the user's registry hive unloads." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "You can also run the program via command line: FileAssociatorPortable.exe <param1> <param2>" & @CRLF
@@ -6669,7 +6743,7 @@ Func _ReadmeText()
 	$s &= "FAP launcher: it applies those values to its own process and starts the target app, which inherits them.  This" & @CRLF
 	$s &= "is process-local; FAP does not change Windows or user-wide environment settings.  Values are captured at Add time." & @CRLF
 	$s &= "The executable path still cannot contain environment-variable references.  Windows does not pass this environment" & @CRLF
-	$s &= "to elevated apps started with ""Run as Admin"", and SendTo shortcuts do not use the launcher." & @CRLF
+	$s &= "to elevated apps started with ""Run as Admin"". The Send to (PortableApps.com) menu uses the same launcher." & @CRLF
 	$s &= "" & @CRLF
 	$s &= "" & @CRLF
 	$s &= "Windows versions:" & @CRLF
