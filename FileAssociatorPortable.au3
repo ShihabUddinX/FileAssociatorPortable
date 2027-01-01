@@ -1,6 +1,6 @@
 #NoTrayIcon
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
-#AutoIt3Wrapper_icon=..\..\App\AppInfo\appicon.ico
+#AutoIt3Wrapper_icon=App\AppInfo\appicon.ico
 #AutoIt3Wrapper_outfile=..\..\FileAssociatorPortable.exe
 #AutoIt3Wrapper_Compression=4
 #AutoIt3Wrapper_res_requestedExecutionLevel=asInvoker
@@ -33,6 +33,7 @@
 #pragma compile(LegalCopyright, Copyright ShihabUddinX. Original work by Erik Pilsits)
 #pragma compile(LegalTrademarks, ShihabUddinX)
 #pragma compile(Comments, Create custom portable file associations and context menus.)
+#pragma compile(Icon, App\AppInfo\appicon.ico)
 
 #include <_RegFunc.au3>
 #include <_SplashData.au3>
@@ -3483,6 +3484,7 @@ Func _SendToMenuApply($fAdd = True)
 	_VolatileRegWrite($sendToMenuRoot, "MUIVerb", "REG_SZ", _LanguageText("Send to (PortableApps.com)"))
 	_VolatileRegWrite($sendToMenuRoot, "SubCommands", "REG_SZ", "")
 	_VolatileRegWrite($sendToMenuRoot, "Position", "REG_SZ", "Top")
+	_VolatileRegWrite($sendToMenuRoot, "Icon", "REG_SZ", @ScriptDir & "\App\AppInfo\appicon.ico")
 	For $i = 1 To $aItems[0][0]
 		Local $sName = StringStripWS($aItems[$i][0], 3)
 		Local $sCommand = StringStripWS(_GetFullCommand($aItems[$i][1]), 3)
