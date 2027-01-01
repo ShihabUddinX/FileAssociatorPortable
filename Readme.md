@@ -1,3 +1,7 @@
+> [!CAUTION]
+> **This project is no longer maintained.** 
+> No further updates, bug fixes, or pull requests will be accepted. 
+
 # FileAssociator Portable
 
 *(formerly PortableFileAssociator)*
