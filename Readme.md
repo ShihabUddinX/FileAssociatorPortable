@@ -63,7 +63,7 @@ The **Associations** button opens a list of all associations of the active profi
 | **Edit** | Opens the **Edit Association** window for the selected entry. A double-click on an entry does the same. |
 | **Groups...** | Opens the group manager (see [Groups](#groups)). |
 | **Close** | Closes the list. |
-| **?** | Opens this Readme. |
+| **?** | Opens the [GitHub Readme](https://github.com/ShihabUddinX/FileAssociatorPortable/blob/main/Readme.md) in your browser. |
 
 The Add / Edit window groups the details of one association: **General** (name, extensions), **Also add to** (Files, Folders, Drives, Recycle Bin, Background), **Options** (Disabled, Single file type, Run as Admin), **Context menu** (title, icon) and **Commands** (Command, Drive Command, Folder Command). The **Group** drop-down puts the entry in a [group](#groups). **Save** stores the association and returns to the list, **Cancel** closes the window without saving. The name can be changed in Edit (the entry is renamed). If another association already has that name you are asked before it is overwritten. The fields are:
 
@@ -203,7 +203,7 @@ Drive Command:  "E:\PortableApps\TerminalPortable\TerminalPortable.exe" -d %1
 | **...** (next to Drive Command) | Browse for the program. Inserts `%1`. |
 | **Save** | Save the association and return to the list. Asks before overwriting another association that has the same name. |
 | **Cancel** | Close the Add / Edit window without saving. The close button (X) of that window does the same. |
-| **?** | Open this Readme in a window. The Readme is built into the program, no Readme file is needed. |
+| **?** | Open the [GitHub Readme](https://github.com/ShihabUddinX/FileAssociatorPortable/blob/main/Readme.md) in your browser. |
 
 ### Groups
 
@@ -274,7 +274,7 @@ FAP adds extension-specific context-menu verbs under `SystemFileAssociations` an
 
 ## SendTo
 
-Items defined here appear in a separate **Send to (PortableApps.com)** submenu beside Windows' built-in **Send to** entry. The submenu and its commands are volatile registry entries: they are removed when FAP exits and discarded when the user hive unloads. No SendTo-folder shortcuts are created. A target receives all selected files or folders in one launch.
+Items defined here appear in a separate **Send to (PortableApps.com)** submenu after Windows' built-in **Send to** entry. Each item uses its target's icon. The submenu and its commands are volatile registry entries: they are removed when FAP exits and discarded when the user hive unloads. No SendTo-folder shortcuts are created. A target receives all selected files or folders in one launch.
 
 | Control | Description |
 |---|---|
