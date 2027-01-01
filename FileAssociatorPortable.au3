@@ -8,8 +8,8 @@
 #AutoIt3Wrapper_Res_Description=FileAssociator Portable
 #AutoIt3Wrapper_Res_ProductName=FileAssociator Portable
 #AutoIt3Wrapper_Res_CompanyName=ShihabUddinX
-#AutoIt3Wrapper_Res_Fileversion=3.0.1.1
-#AutoIt3Wrapper_Res_ProductVersion=3.0.1.1
+#AutoIt3Wrapper_Res_Fileversion=3.0.1.2
+#AutoIt3Wrapper_Res_ProductVersion=3.0.1.2
 #AutoIt3Wrapper_Res_LegalCopyright=Copyright (c) ShihabUddinX. Original work by Erik Pilsits
 #AutoIt3Wrapper_Res_LegalTrademarks=ShihabUddinX
 #AutoIt3Wrapper_Res_Field=Owner|ShihabUddinX
@@ -23,8 +23,8 @@
 #Obfuscator_Parameters=/sf=1 /sv=1 /om /cs=0 /cn=0
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 ; File properties (Details tab of the exe).  The #pragma lines work with Aut2Exe too, the AutoIt3Wrapper lines above only with SciTE4AutoIt.
-#pragma compile(FileVersion, 3.0.1.1)
-#pragma compile(ProductVersion, 3.0.1.1)
+#pragma compile(FileVersion, 3.0.1.2)
+#pragma compile(ProductVersion, 3.0.1.2)
 #pragma compile(FileDescription, FileAssociator Portable)
 #pragma compile(ProductName, FileAssociator Portable)
 #pragma compile(InternalName, FileAssociatorPortable)
@@ -64,7 +64,7 @@ Opt("TrayOnEventMode", 1) ; enable tray events
 Opt("MustDeclareVars", 1) ; must declare variables before use
 Opt("WinTitleMatchMode", 3) ; exact title match
 
-Global Const $version = "3.0.1.1"
+Global Const $version = "3.0.1.2"
 Global Const $README_URL = "https://github.com/ShihabUddinX/FileAssociatorPortable/blob/main/Readme.md"
 ; update checker (see "Update checker" region)
 Global Const $UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ShihabUddinX/FileAssociatorPortable/main/.github/version.pfa"
@@ -142,8 +142,13 @@ Global Const $settingsdir = @ScriptDir & "\Data\settings"
 Global Const $machinedir = @ScriptDir & "\Data\Machine"
 Global $machineName = StringRegExpReplace(@ComputerName, '[\\/:*?"<>|]', "_")
 If $machineName = "" Then $machineName = "unknown-machine"
-Global Const $machineini = $machinedir & "\data-" & $machineName & ".ini"
-Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
+Global $machineUserName = StringRegExpReplace(@UserName, '[\\/:*?"<>|]', "_")
+If $machineUserName = "" Then $machineUserName = "unknown-user"
+Global $machineIdentity = $machineUserName & "-" & $machineName
+Global Const $machineini = $machinedir & "\data-" & $machineIdentity & ".ini"
+Global Const $machineSnapshotDir = $machinedir & "\Snapshots\" & $machineIdentity
+Global Const $legacyMachineini = $machinedir & "\data-" & $machineName & ".ini"
+Global Const $legacyMachineSnapshotDir = $machinedir & "\Snapshots\" & $machineName
 Global Const $volatilePrefix = "FAPV_6B5A2D91E84C_"
 Global Const $volatileStateKey = "HKCU\Software\Classes\" & $volatilePrefix & "State"
 Global Const $sendToMenuRoot = "HKCU\Software\Classes\AllFilesystemObjects\shell\" & $volatilePrefix & "PortableSendTo"
@@ -229,6 +234,7 @@ _LanguageInitialize()
 Global $curProfile = IniRead($profileini, "profile", "active", "__error__")
 If $curProfile = "__error__" Or Not FileExists($settingsdir & "\" & $curProfile & "_assoc.ini") Then $curProfile = _GetNextProfile()
 Global $associni, $stateini, $typesini, $sendtoini
+If Not _MigrateLegacyMachineSnapshots() Then Exit
 _SetProfile($curProfile)
 _LegacyCleanupOtherProfiles()
 OnAutoItExitRegister("_CleanupAssociationsOnExit")
@@ -435,22 +441,10 @@ Func _ReadINISections()
 EndFunc
 
 Func _ReadStateINI()
-	; New registrations are volatile and exist only while this user's registry hive is loaded.
-	$state = Number(_RegKeyExists($volatileStateKey))
-	$fLegacyCleanup = False
-	If Not $state Then
-		If IniRead($machineini, $curProfile, "state", "0") = "1" Then
-			$state = 1
-			$fLegacyCleanup = True
-		Else
-			Local $sLegacyMachine = StringLower(IniRead($stateini, "state", "legacy_machine", ""))
-			If ($sLegacyMachine = "" Or $sLegacyMachine = StringLower($machineName)) And _
-					IniRead($stateini, "state", "state", "0") = "1" Then
-				$state = 1
-				$fLegacyCleanup = True
-			EndIf
-		EndIf
-	EndIf
+	; Persistent File Types edits are tracked per Windows user, computer and profile.
+	Local $sMachineState = IniRead($machineini, $curProfile, "state", "0")
+	$state = Number($sMachineState = "1" Or _RegKeyExists($volatileStateKey))
+	$fLegacyCleanup = ($sMachineState = "1")
 	; get icon refresh setting, 0 = do not refresh (default)
 	$rebuild = Number(IniRead($stateini, "state", "refresh", "-1"))
 	If $rebuild = -1 Then
@@ -459,24 +453,121 @@ Func _ReadStateINI()
 	EndIf
 EndFunc
 
+Func _WriteMachineState($iState)
+	If IniWrite($machineini, $curProfile, "state", $iState) = 0 Then
+		_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not save the machine-specific association state:") & @CRLF & $machineini)
+		Return False
+	EndIf
+	IniWrite($stateini, "state", "state", $iState)
+	$state = $iState
+	Return True
+EndFunc
+
 Func _MachineSnapshotPath($sSuffix)
 	Return $machineSnapshotDir & "\" & $curProfile & $sSuffix
 EndFunc
 
-Func _LegacyCleanupCurrentProfile()
-	If Not $fLegacyCleanup Then Return
-	$state = 1
-	_RemoveLegacyAssociationData()
-	IniWrite($stateini, "state", "state", "0")
-	IniDelete($stateini, "state", "legacy_machine")
-	IniDelete($machineini, $curProfile)
-	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"], $i
-	For $i = 0 To UBound($aSuffixes) - 1
-		Local $sSnapshot = _MachineSnapshotPath($aSuffixes[$i])
-		If FileExists($sSnapshot) And Not FileDelete($sSnapshot) Then
-			_LanguageMsgBox(48, _LanguageText("Legacy registry cleanup"), _LanguageText("Could not delete the old snapshot file:") & @CRLF & $sSnapshot)
+Func _LegacyMachineSnapshotPath($sProfile, $sSuffix)
+	Return $legacyMachineSnapshotDir & "\" & $sProfile & $sSuffix
+EndFunc
+
+Func _MigrateLegacyMachineSnapshots()
+	If Not FileExists($legacyMachineini) Then Return True
+	Local $aProfiles = IniReadSectionNames($legacyMachineini)
+	If @error Then Return True
+	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"]
+	Local $sProfile, $sSource, $sTarget, $hSnapshot, $i, $j
+	For $i = 1 To $aProfiles[0]
+		$sProfile = $aProfiles[$i]
+		If IniRead($legacyMachineini, $sProfile, "state", "0") <> "1" Or _
+				IniRead($machineini, $sProfile, "state", "") <> "" Then ContinueLoop
+		If Not FileExists(_LegacyMachineSnapshotPath($sProfile, "_assoc.ini")) Then
+			_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("A legacy machine association is active but its saved snapshot is missing:") & @CRLF & _
+					_LegacyMachineSnapshotPath($sProfile, "_assoc.ini"))
+			Return False
+		EndIf
+		If Not FileExists($machineSnapshotDir) And DirCreate($machineSnapshotDir) = 0 Then
+			_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the machine snapshot folder:") & @CRLF & $machineSnapshotDir)
+			Return False
+		EndIf
+		For $j = 0 To UBound($aSuffixes) - 1
+			$sSource = _LegacyMachineSnapshotPath($sProfile, $aSuffixes[$j])
+			$sTarget = $machineSnapshotDir & "\" & $sProfile & $aSuffixes[$j]
+			If FileExists($sSource) Then
+				If FileCopy($sSource, $sTarget, 1) = 0 Then
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not migrate the legacy machine snapshot:") & @CRLF & $sSource)
+					Return False
+				EndIf
+			Else
+				$hSnapshot = FileOpen($sTarget, 2)
+				If $hSnapshot = -1 Then
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the machine snapshot file:") & @CRLF & $sTarget)
+					Return False
+				EndIf
+				FileClose($hSnapshot)
+			EndIf
+		Next
+		If IniWrite($machineini, $sProfile, "state", "1") = 0 Then
+			_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not save the migrated machine association state:") & @CRLF & $machineini)
+			Return False
+		EndIf
+		If IniWrite($legacyMachineini, $sProfile, "state", "0") = 0 Then
+			_LanguageMsgBox(48, _LanguageText("Error"), _LanguageText("The legacy snapshot was copied, but its old state could not be cleared:") & @CRLF & $legacyMachineini)
 		EndIf
 	Next
+	Return True
+EndFunc
+
+Func _SaveMachineSnapshot()
+	Local $aSources[3] = [$associni, $typesini, $sendtoini]
+	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"]
+	Local $sTarget, $hSnapshot, $i
+
+	If Not FileExists($machineSnapshotDir) And DirCreate($machineSnapshotDir) = 0 Then
+		_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the machine snapshot folder:") & @CRLF & $machineSnapshotDir)
+		Return False
+	EndIf
+	For $i = 0 To UBound($aSources) - 1
+		$sTarget = _MachineSnapshotPath($aSuffixes[$i])
+		If FileExists($aSources[$i]) Then
+			If FileCopy($aSources[$i], $sTarget, 1) = 0 Then
+				_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not save the machine association snapshot:") & @CRLF & $sTarget)
+				Return False
+			EndIf
+		Else
+			$hSnapshot = FileOpen($sTarget, 2)
+			If $hSnapshot = -1 Then
+				_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the empty machine association snapshot:") & @CRLF & $sTarget)
+				Return False
+			EndIf
+			FileClose($hSnapshot)
+		EndIf
+	Next
+	Return True
+EndFunc
+
+Func _DeleteMachineSnapshot()
+	Local $aSuffixes[3] = ["_assoc.ini", "_types.ini", "_sendto.ini"]
+	Local $bOk = True, $i, $sSnapshot
+	For $i = 0 To UBound($aSuffixes) - 1
+		$sSnapshot = _MachineSnapshotPath($aSuffixes[$i])
+		If FileExists($sSnapshot) And Not FileDelete($sSnapshot) Then $bOk = False
+	Next
+	If Not $bOk Then _LanguageMsgBox(48, _LanguageText("Error"), _LanguageText("Could not delete one or more machine association snapshot files:") & @CRLF & $machineSnapshotDir)
+	Return $bOk
+EndFunc
+
+Func _LegacyCleanupCurrentProfile()
+	If Not $fLegacyCleanup Then Return
+	If Not FileExists(_MachineSnapshotPath("_assoc.ini")) Then
+		_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("The saved association snapshot is missing; persistent registry settings were left unchanged:") & @CRLF & _MachineSnapshotPath("_assoc.ini"))
+		Return
+	EndIf
+	$state = 1
+	_RemoveLegacyAssociationData()
+	IniDelete($stateini, "state", "legacy_machine")
+	If Not _WriteMachineState(0) Then Return
+	_DeleteMachineSnapshot()
 	$state = 0
 	$fLegacyCleanup = False
 EndFunc
@@ -503,7 +594,8 @@ Func _LegacyCleanupOtherProfiles()
 	$stateini = $sCurrentState
 	$typesini = $sCurrentTypes
 	$sendtoini = $sCurrentSendTo
-	$state = Number(_RegKeyExists($volatileStateKey))
+	$state = Number(IniRead($machineini, $curProfile, "state", "0") = "1" Or _RegKeyExists($volatileStateKey))
+	$fLegacyCleanup = (IniRead($machineini, $curProfile, "state", "0") = "1")
 EndFunc
 
 Func _RemoveLegacyAssociationData()
@@ -1114,8 +1206,7 @@ Func _InitAllGUIs($guimode = "")
 	$globalBrowse = GUICtrlCreateButton("...", 650, 42, 32, 24)
 	$globalDefChk = GUICtrlCreateCheckbox("Global Default FAP Association", 10, 74, 450, 22, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Use the SELECTED association as the Default FAP Association (double-click action) of ALL its file types." & @CRLF & "Only available when an association is selected (not for All associations), and not for an association in a group." & @CRLF & "While it is on, no separate Default FAP Association can be chosen for these file types.")
-	GUICtrlSetState($globalDefChk, $GUI_DISABLE)
-	GUICtrlCreateLabel(_LanguageText("Temporary mode: default handlers, Explorer New menu, extension hiding and host-association copies are disabled."), 10, 100, 880, 18)
+	GUICtrlCreateLabel(_LanguageText("Persistent File Types settings are restored when associations are removed or FAP exits."), 10, 100, 880, 18)
 	$hTypeLV = _GUICtrlListView_Create($tGUI, "File Type|Association|Default FAP Association|Icon|Options", 10, 122, 880, 374, BitOR($WS_BORDER, $LVS_NOSORTHEADER, $LVS_REPORT, $LVS_SHOWSELALWAYS, $LVS_SINGLESEL))
 	_GUICtrlListView_SetExtendedListViewStyle($hTypeLV, BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT), BitOR($LVS_EX_DOUBLEBUFFER, $LVS_EX_FULLROWSELECT))
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 0, 110)
@@ -1125,7 +1216,6 @@ Func _InitAllGUIs($guimode = "")
 	_GUICtrlListView_SetColumnWidth($hTypeLV, 4, 120)
 	$typeEditBtn = GUICtrlCreateButton("Edit", 10, 520, 120, 36, $BS_MULTILINE)
 	_LanguageSetTip(-1, "Edit the selected file type (or double-click it).")
-	GUICtrlSetState($typeEditBtn, $GUI_DISABLE)
 	$donetypes = GUICtrlCreateButton("Done", 770, 520, 120, 36, $BS_MULTILINE)
 
 	; ---- editor window: the settings of one file type
@@ -2221,7 +2311,28 @@ Func _RefreshTypeLV(ByRef $aFtypes)
 EndFunc
 
 Func _TypeEdit()
-	_LanguageMsgBox(48, _LanguageText("File Types"), _LanguageText("Per-extension registry settings are disabled in temporary association mode."), 0, $tGUI)
+	Local $ext = _TypeSelected()
+	If $ext = "" Then
+		_LanguageMsgBox(64, "Edit File Type", "Select a file type in the list first.", 0, $tGUI)
+		Return
+	EndIf
+	GUICtrlSetData($defassoclist, "")
+	GUICtrlSetState($hideext, $GUI_UNCHECKED)
+	GUICtrlSetState($copyhost, $GUI_UNCHECKED)
+	GUICtrlSetState($hostoverride, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
+	GUICtrlSetData($ftypeicon, "")
+	GUICtrlSetData($iconindex, "0")
+	GUICtrlSetState($showNewMenu, $GUI_UNCHECKED)
+	GUICtrlSetData($newMenuName, "")
+	GUICtrlSetState($useTemplate, BitOR($GUI_UNCHECKED, $GUI_DISABLE))
+	GUICtrlSetData($templateFile, "")
+	GUICtrlSetState($templateFile, $GUI_DISABLE)
+	GUICtrlSetData($ftypelist, $ext)
+	$sTypeEdit = $ext
+	_FtypeChange()
+	WinSetTitle($teGUI, "", "Edit File Type - ." & $ext)
+	GUISetState(@SW_DISABLE, $tGUI)
+	GUISetState(@SW_SHOW, $teGUI)
 EndFunc
 
 Func _TypeDblClick()
@@ -2243,10 +2354,10 @@ Func _TypeCancel()
 EndFunc
 
 Func _GlobalSave()
-	; Saves the Global Icon. Default-handler overrides are disabled in volatile mode.
-	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $sGIcon = "", $fOn = _IsChk($globalChk)
+	; Saves the Global Icon and Default settings for the selected association.
+	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $sGIcon = "", $fOn = _IsChk($globalChk), $fDef = _IsChk($globalDefChk)
 	Local $fOldOn = (Number(IniRead($associni, $sAssoc, "globaliconon", 0)) = 1), $sOldIcon = IniRead($associni, $sAssoc, "globalicon", "")
-	Local $fChanged = False
+	Local $fOldDef = (Number(IniRead($associni, $sAssoc, "globaldefault", 0)) = 1), $fChanged = False
 	If $sAssoc = "" Or $sAssoc = "(All associations)" Then Return True
 	If GUICtrlRead($globalIcon) <> "" Then
 		$sGIcon = _GetRelAssocIcon(GUICtrlRead($globalIcon), Number(GUICtrlRead($globalIdx)))
@@ -2263,7 +2374,12 @@ Func _GlobalSave()
 		If $sGIcon <> "" Then IniWrite($associni, $sAssoc, "globalicon", $sGIcon) ; kept for the next time it is switched on
 		IniDelete($associni, $sAssoc, "globaliconon")
 	EndIf
-	If $fOn <> $fOldOn Or ($fOn And $sGIcon <> $sOldIcon) Then $fChanged = True
+	If $fDef Then
+		IniWrite($associni, $sAssoc, "globaldefault", "1")
+	Else
+		IniDelete($associni, $sAssoc, "globaldefault")
+	EndIf
+	If $fOn <> $fOldOn Or $fDef <> $fOldDef Or ($fOn And $sGIcon <> $sOldIcon) Then $fChanged = True
 	If $fChanged And $state = 1 Then $iconchange = True ; only pending if associations currently active
 	Return True
 EndFunc
@@ -2549,8 +2665,28 @@ Func _FtypeDefaultAssoc($sExt)
 EndFunc
 
 Func _GlobalDefaultUpdate()
-	GUICtrlSetState($globalDefChk, $GUI_DISABLE)
-	GUICtrlSetState($defassoclist, $GUI_DISABLE)
+	Local $sAssoc = GUICtrlRead($ftypeAssocFilter), $bSel = ($sAssoc <> "" And $sAssoc <> "(All associations)")
+	Local $sExt = GUICtrlRead($ftypelist), $sForced = "", $sExclude = "", $bOk = ($bSel And Not _AssocInGroup($sAssoc))
+	If $bOk Then
+		GUICtrlSetState($globalDefChk, $GUI_ENABLE)
+	Else
+		_AssocSetChk($globalDefChk, False)
+		GUICtrlSetState($globalDefChk, $GUI_DISABLE)
+	EndIf
+	If $bOk And _IsChk($globalDefChk) Then
+		$sForced = $sAssoc
+	Else
+		If $bSel Then $sExclude = $sAssoc
+		If $sExt <> "" Then $sForced = _FtypeGlobalDefaultOwner($sExt, $sExclude)
+	EndIf
+	If $sForced <> "" Then
+		GUICtrlSetData($defassoclist, "")
+		GUICtrlSetData($defassoclist, $sForced, $sForced)
+		GUICtrlSetState($defassoclist, $GUI_DISABLE)
+	Else
+		If $sExt <> "" Then _FtypeFillDefault($sExt)
+		GUICtrlSetState($defassoclist, $GUI_ENABLE)
+	EndIf
 EndFunc
 
 Func _GlobalIconLoad($sAssoc)
@@ -3204,7 +3340,6 @@ Func _IsOwnFtype($sFtype)
 EndFunc
 
 Func _WriteFtypeSettings()
-	Return ; Volatile mode never changes persistent file-type or default-handler registry data.
 	Local $aExts = IniReadSectionNames($typesini)
 	If IsArray($aExts) Then
 		For $i = 1 To $aExts[0]
@@ -3534,13 +3669,24 @@ Func _FileAssociations($work)
 	Local $section, $mode, $title, $cmdRaw, $cmdDrive, $command, $bSingle, $j, $icon, $extIcon, $sFtypeIcon, $verbKey, $targetClass, $sRaw, $sBase
 	Local $bFiles, $bFolders, $bDrives, $bRecycle, $bBackground, $bExt, $bNeedMain, $cmdFolder, $bAdmin, $sGroup, $sGroupIcon, $sRecycleCommand, $sMixedCommand
 	Local $sAssocINI, $sTypesINI, $sSendToINI
+	Local $bVolatileClean, $bPersistentActive
 
 	Switch $work
 		Case "add" ; add context menu entries
 			If $state = 1 Then Return ; don't do anything if already installed
+			If Not _SaveMachineSnapshot() Then Return
+			If Not _WriteMachineState(1) Then Return
+			ReDim $aDefaultAssociations[1]
+			$aDefaultAssociations[0] = 0
 			$fVolatileWriteFailed = False
 			If Not _RegEnsureVolatileKey($volatileStateKey) Or RegWrite($volatileStateKey, "Profile", "REG_SZ", $curProfile) = 0 Then
-				_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the temporary registry state. No associations were added."))
+				$bVolatileClean = _RemoveVolatileAssociations()
+				If $bVolatileClean And _WriteMachineState(0) Then
+					_DeleteMachineSnapshot()
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create the temporary registry state. No associations were added."))
+				Else
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Could not create or clean up the association registry state. The saved snapshot was retained for another cleanup attempt."))
+				EndIf
 				Return
 			EndIf
 			$state = 1
@@ -3635,11 +3781,17 @@ Func _FileAssociations($work)
 						_ArrayAdd($aDefaultAssociations, $mode[$j] & "," & $section[$i] & ",FAP_" & $i & "_" & $j)
 					EndIf
 				Next
+				If $cmdRaw <> "" Then _AppKeyBackup(_GetExeName($cmdRaw))
+				If $bDrives And $cmdDrive <> $cmdRaw Then _AppKeyBackup(_GetExeName($cmdDrive))
+				If $bFolders And $cmdFolder <> $cmdRaw Then _AppKeyBackup(_GetExeName($cmdFolder))
 			Next
+			_WriteFtypeSettings()
 			If Not _SendToMenuApply() Then $fVolatileWriteFailed = True
 			If $fVolatileWriteFailed Then
-				If _RemoveVolatileAssociations() Then
-					_SendToMenuApply(False)
+				$bVolatileClean = _RemoveVolatileAssociations()
+				_RemoveLegacyAssociationData()
+				If $bVolatileClean And _WriteMachineState(0) Then
+					_DeleteMachineSnapshot()
 					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be created. Partial associations were removed."))
 				Else
 					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be created or removed. Please use Remove File Associations before retrying."))
@@ -3648,8 +3800,24 @@ Func _FileAssociations($work)
 			EndIf
 			_RefreshNow()
 		Case "remove" ; remove context menu entries
-			If $state = 0 And Not _RegKeyExists($volatileStateKey) Then Return
-			If Not _RemoveVolatileAssociations() Then
+			$bPersistentActive = (IniRead($machineini, $curProfile, "state", "0") = "1")
+			If $state = 0 And Not $bPersistentActive And Not _RegKeyExists($volatileStateKey) Then Return
+			$bVolatileClean = _RemoveVolatileAssociations()
+			If $bPersistentActive Then
+				If Not FileExists(_MachineSnapshotPath("_assoc.ini")) Then
+					$state = 1
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("The saved association snapshot is missing; persistent registry settings could not be restored:") & @CRLF & _MachineSnapshotPath("_assoc.ini"))
+					Return
+				EndIf
+				_RemoveLegacyAssociationData()
+				If Not $bVolatileClean Then
+					$state = 1
+					_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be removed. They will be retried on the next FAP start."))
+					Return
+				EndIf
+				If Not _WriteMachineState(0) Then Return
+				_DeleteMachineSnapshot()
+			ElseIf Not $bVolatileClean Then
 				_LanguageMsgBox(16, _LanguageText("Error"), _LanguageText("Some temporary registry entries could not be removed. They will be retried on the next FAP start."))
 				Return
 			EndIf
@@ -5858,7 +6026,7 @@ EndFunc
 #Region Update checker
 ;=======================================================================================
 ; Update checker.  Reads the latest version from .github/version.pfa (GitHub, main branch), the file only contains the
-; version number (ie 3.0.1.1).  If it is newer than the running version, a message offers the release page
+; version number (ie 3.0.1.2).  If it is newer than the running version, a message offers the release page
 ;   https://github.com/ShihabUddinX/FileAssociatorPortable/releases/tag/<version>
 ; Source 1 is the GitHub API (changes show up within seconds), source 2 is raw.githubusercontent.com (fallback, GitHub
 ; caches that for about 5 minutes).  The request is asynchronous (the program does not wait for the network), the main
@@ -5970,7 +6138,7 @@ Func _UpdateFinish($bOK, $sLatest)
 EndFunc
 
 Func _VersionIsNewer($sNew, $sCur)
-	; True if version $sNew (ie 3.0.1.1) is higher than $sCur, compared number by number
+	; True if version $sNew (ie 3.0.1.2) is higher than $sCur, compared number by number
 	Local $a = StringSplit($sNew, "."), $b = StringSplit($sCur, "."), $i, $x, $y
 	For $i = 1 To 4
 		$x = 0

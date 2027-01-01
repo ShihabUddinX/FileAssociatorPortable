@@ -2,7 +2,7 @@
 
 *(formerly PortableFileAssociator)*
 
-**Version 3.0.1.1**
+**Version 3.0.1.2**
 
 **Owner / Trademark:** ShihabUddinX · Original work by Erik Pilsits
 
@@ -10,7 +10,7 @@ Take your file associations with you. Open local files with your portable applic
 
 ## Contents
 
-- [Highlights in 3.0.1.1](#highlights-in-3011)
+- [Highlights in 3.0.1.2](#highlights-in-3012)
 - [Main window](#main-window)
 - [Associations](#associations)
 - [File Types](#file-types)
@@ -23,13 +23,13 @@ Take your file associations with you. Open local files with your portable applic
 
 ---
 
-## Highlights in 3.0.1.1
+## Highlights in 3.0.1.2
 
 - Translated Configuration button captions wrap onto multiple lines instead of being cut off; the main window title is translated from the active language pack.
-- The version is updated to **3.0.1.1**.
+- The version is updated to **3.0.1.2**.
 - Multi-file associations start sooner while still collecting selected items for `%%1`.
-- Context-menu registrations use volatile registry keys and are always removed when FAP exits; Windows also discards them when the user hive unloads.
-- Persistent File Types edits (default handlers, extension visibility, host-association copies and Explorer's **New** menu) are disabled.
+- Context-menu and SendTo registrations use volatile registry keys and are removed when FAP exits; Windows also discards them when the user hive unloads.
+- File Types settings use persistent registry data where volatile keys are unsuitable. FAP saves a username-and-computer-specific profile snapshot and restores those settings on removal or exit.
 - PortableApps environment values are forwarded through an app-local launcher, avoiding system-wide environment changes.
 - External Unicode language packs are loaded from `App\Languages`; `en_US` remains built in as the default.
 - Light and Dark themes, including custom-drawn controls, are supported on Windows 7 through Windows 11.
@@ -47,7 +47,7 @@ Take your file associations with you. Open local files with your portable applic
 | **SendTo** | Opens the SendTo editor. |
 | **Profile** | Profile selection and profile buttons (see [Profile](#profile)). |
 | **Settings** (gear icon, bottom right) | Theme, startup, update, splash-screen and close-to-tray options (see [Settings](#settings)). |
-| **Version** | The version number (e.g. `v3.0.1.1`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
+| **Version** | The version number (e.g. `v3.0.1.2`) is shown at the bottom left of the main window. It is also the file version of `FileAssociatorPortable.exe`. |
 | **Owner** | ShihabUddinX (owner and trademark). Also written in the file properties of `FileAssociatorPortable.exe` (Company, Legal copyright, Legal trademarks). Original work by Erik Pilsits. |
 
 ---
@@ -217,7 +217,7 @@ Entries can be put in a group. A group has a **name** and an **icon**. All entri
 | **Group** drop-down (Add / Edit window) | `(none)` or one of the groups. |
 
 - The submenu is used for every target of the entry (files, folders, drives, background, recycle bin and file extensions). Entries of different associations can share a group.
-- Group entries are shown in context-menu submenus; double-click/default-handler associations are disabled in temporary mode.
+- Group entries are shown in context-menu submenus; grouped associations do not provide a double-click/default-handler action.
 - The submenu is only shown for several selected items when at least one of its entries is not *Single file type*.
 - Groups are stored in the association INI as `[@group:<name>]` (`icon=<path,index>`), the group of an association as `group=<name>`, so profiles (Clone, Rename) keep their groups.
 
@@ -251,7 +251,7 @@ admin=1
 
 ## File Types
 
-The **File Types** button lists the extensions used by associations and supports **Global Icon** settings. FAP now registers context-menu verbs as volatile keys so Windows discards them when the user registry hive unloads. To avoid persistent edits to existing registry keys, default-handler changes, extension hiding, host-association copies, and Explorer's **New** menu are disabled; the per-file-type **Edit** button and **Global Default FAP Association** are unavailable.
+The **File Types** button lists the extensions used by associations and supports per-extension settings, **Global Icon**, and **Global Default FAP Association**. File Types registry changes use persistent writes where volatile keys are unsuitable. FAP snapshots the active profile for the current Windows username and computer, then restores the prior registry data when associations are removed or FAP exits. When run as administrator, matching machine-level Application registrations are also backed up and restored.
 
 **List window**
 
@@ -259,16 +259,16 @@ The **File Types** button lists the extensions used by associations and supports
 |---|---|
 | **Association** | Filter the list of file types by association name. Choose *All* to show every extension. |
 | **Global Icon** | One icon for all context-menu entries of the selected association's extensions. Only available when a single association is selected, not for *All associations*. If a file type is in multiple associations, the first applicable Global Icon is used. Saved with **Done** as `globalicon=<path,index>` and `globaliconon=1` in the association INI. |
-| **Global Default FAP Association** | Disabled in temporary mode because setting a default handler edits persistent extension keys. Existing `globaldefault` profile values are ignored and preserved. |
-| **Edit** | Disabled in temporary mode; per-extension registry settings are not applied. |
+| **Global Default FAP Association** | Use the selected association as the default action for all its file types. Windows may preserve its protected default-app choice; change that in Windows Settings. |
+| **Edit** | Configure the selected extension's default association, visibility, copied host handlers, icon, and Explorer **New** menu entry. |
 | **Done** | Saves Global Icon settings and reapplies active context-menu entries if necessary. |
 | **Close button (X)** | Works like **Cancel**: the window is closed without saving the Global settings, without applying anything and without asking. |
 
-Per-extension editing is disabled in temporary mode. FAP does not change file-type defaults, visibility, copied host handlers, or Explorer's **New** menu.
+File Types settings are restored from the machine snapshot on explicit removal and on normal exit. If FAP is interrupted before cleanup, the next start detects the saved active state and restores the snapshot before applying associations again.
 
-### Temporary association behavior
+### Registry behavior
 
-FAP adds extension-specific context-menu verbs under `SystemFileAssociations` and uses volatile registry keys for every new association key and value. It does not replace Windows' default app choice or modify existing extension, `UserChoice`, `Applications`, `ShellNew`, or machine-wide keys. Configured per-file-type icons and Global Icons are used for these context-menu entries.
+Context-menu verbs and the custom SendTo submenu use volatile registry keys. File Types features that require nonvolatile keys use registry writes backed by the saved profile snapshot. FAP does not overwrite Windows' protected `UserChoice` data. When run as administrator, FAP also backs up and restores matching `HKLM\Software\Classes\Applications` entries; those entries are shared machine-wide.
 
 ---
 
@@ -293,7 +293,7 @@ Items defined here appear at the top of the context menu in a separate **Send to
 
 Settings are stored per profile in `Data\settings\<profile>_assoc.ini`, `_state.ini`, `_types.ini` and `_sendto.ini`.
 
-Association state is held in a volatile registry marker for the current Windows user; FAP no longer writes per-computer state files or new profile snapshots. Existing active per-computer installs are cleaned up from their old snapshots the first time that computer runs this version.
+Association state and profile snapshots are stored per Windows username, computer, and profile under `Data\Machine` (for example, `data-username-computername.ini` and `Snapshots\username-computername`). Per-user state is independent across Windows accounts and computers. The optional `HKLM\Software\Classes\Applications` backup used when running as administrator is shared machine-wide.
 
 | Control | Description |
 |---|---|
@@ -318,7 +318,7 @@ Click the **gear icon** at the bottom right of the main window (or **Settings** 
 | **Language** | Selects an installed locale-code language pack. A valid `PortableApps.comLocaleglibc` value takes precedence at startup; the choice is previewed immediately and applies to the main window title and translated controls. | `language=en_US` (locale code) |
 | **Theme** | **System** follows the Windows app theme, **Light** is always light, **Dark** is always dark. The app custom-draws buttons, checkboxes and combo boxes on Windows 7–11; title bars, system menus and Windows-owned dialogs may still use the OS theme. | `theme=system \| light \| dark` |
 | **Add associations on start** | The associations of the last active profile are added automatically when FAP is started without command line arguments. | `addassociationonstart=true \| false` |
-| **Association cleanup** | Mandatory. FAP removes its context-menu entries when it exits. Registry entries are volatile and are also discarded when Windows unloads the user's registry hive, including logoff, restart, and power loss. |
+| **Association cleanup** | Mandatory. FAP removes volatile context-menu entries and restores persistent File Types registry data when it exits. Windows also discards volatile entries when the user's registry hive unloads. If FAP is interrupted, the next start uses the per-user/per-computer snapshot to clean up. |
 | **Check for updates on startup** | Looks for a newer version in the background each time FAP starts (a message only appears when a newer version exists). The tray item **Check for updates** checks at any time (releases: `github.com/ShihabUddinX/FileAssociatorPortable`). | `checkupdateonstartup=true \| false` |
 | **Start minimized** | On: FAP starts minimized to the tray. Off: the main window is shown. | `startminimized=true \| false` |
 | **Disable splash screen** | No splash screen when FAP starts. | `DisableSplash=true` in `FileAssociatorPortable.ini` |
@@ -381,7 +381,7 @@ Left-click the tray icon to show the main window. Right-click it to access these
 
 ## Modes of operation
 
-If run directly, the program starts the GUI where you can add or remove associations and edit associations and SendTo menu entries. FAP always removes its context-menu entries when it exits; Windows also discards volatile registry entries when the user's registry hive unloads. File-type default-handler editing and other persistent File Types changes are disabled.
+If run directly, the program starts the GUI where you can add or remove associations and edit associations, File Types, and SendTo menu entries. FAP removes volatile context-menu entries and restores persistent File Types registry data when it exits.
 
 You can also run the program from the command line:
 
@@ -414,7 +414,7 @@ If FAP is already running, one command line parameter is available:
 
 | Value | Action |
 |---|---|
-| `exit` | Close the running instance of FAP. FAP always removes its temporary associations on exit. |
+| `exit` | Close the running instance of FAP. FAP always removes its volatile entries and restores persistent File Types registry data on exit. |
 
 > **Internal parameters:** `multi_open` and `bg_open` are used by context-menu entries created for `%%1`, Background and PortableApps.com environment forwarding. `multi_open_admin` and `bg_open_admin` are the same with **Run as Admin** (elevated start); `env_open` runs Recycle Bin entries with the environment. These are not meant to be started by hand.
 
@@ -434,8 +434,8 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 
 ## Known issues / notes
 
-- The product is displayed as FileAssociator Portable; the executable remains `FileAssociatorPortable.exe` (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. New registry verb keys use a private `FAPV_` prefix and are volatile. On first run after upgrading, FAP uses the old per-computer snapshots to remove legacy persistent entries for that computer.
-- FAP's temporary mode does not change file-type defaults or protected `UserChoice` data. Use Windows **Settings > Default apps** to change a default handler.
+- The product is displayed as FileAssociator Portable; the executable remains `FileAssociatorPortable.exe` (short name **FAP**). The old `PortableFileAssociator.ini` (`DisableSplash` / `DisableUpdateCheck`) is copied to `FileAssociatorPortable.ini` automatically; `Data\settings` and the INI files keep their names, so profiles keep working. The machine state and snapshots are keyed by sanitized Windows username followed by computer name. A legacy machine-only snapshot is migrated to the account that first runs this version because older state files did not record a username.
+- FAP's File Types settings use persistent per-user keys only where volatile registry keys are not supported; those changes are backed up and restored on removal or exit. Windows may protect the selected default app in `UserChoice`; use Windows **Settings > Default apps** to change it.
 - Windows 11 shows these registry-based context-menu entries under **Show more options**; native modern-menu integration is not implemented.
 - **Single file type** relies on the Windows verb setting `MultiSelectModel=Single`.
 - Mixed file-and-folder selections use the shared `AllFilesystemObjects` verb; FAP dispatches each item to its file or folder command.
@@ -443,7 +443,7 @@ FileAssociatorPortable works on **Windows 7 to Windows 11** (Windows 7 is the mi
 - Background entries do not appear in virtual folders such as This PC or Control Panel.
 - File extension entries are written only to `SystemFileAssociations\.<ext>\shell`, so they show up even when Windows has a default app chosen for the extension (typical for media files such as mp3 and mp4).
 - **Run as Admin** shows the Windows confirmation (UAC) every time the entry is used. It is not available for the Recycle Bin.
-- FAP uses volatile registry entries for context-menu associations; Windows discards them when the user's registry hive unloads. A process crash does not unload the hive, so a later FAP start first removes any leftover volatile entries.
+- FAP uses volatile registry entries for context-menu associations; Windows discards them when the user's registry hive unloads. A process crash does not unload the hive, so a later FAP start removes leftover volatile entries and restores any persistent File Types changes from that user's machine snapshot.
 - FAP's own splash screen is suppressed when `PortableApps.comDisableSplash=true` is present. Associations added while FAP is running under the PortableApps.com Platform pass its language/locale variables to non-elevated context-menu apps through the process-local launcher. This does not modify system-wide environment settings.
 
 ---
