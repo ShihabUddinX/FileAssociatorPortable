@@ -274,7 +274,7 @@ FAP adds extension-specific context-menu verbs under `SystemFileAssociations` an
 
 ## SendTo
 
-Items defined here appear in a separate **Send to (PortableApps.com)** submenu after Windows' built-in **Send to** entry. Each item uses its target's icon. The submenu and its commands are volatile registry entries: they are removed when FAP exits and discarded when the user hive unloads. No SendTo-folder shortcuts are created. A target receives all selected files or folders in one launch.
+Items defined here appear at the top of the context menu in a separate **Send to (PortableApps.com)** submenu. Each item uses its target's icon. The submenu and its commands are volatile registry entries: they are removed when FAP exits and discarded when the user hive unloads. No SendTo-folder shortcuts are created. A target receives all selected files or folders in one launch.
 
 | Control | Description |
 |---|---|

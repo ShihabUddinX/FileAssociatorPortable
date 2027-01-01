@@ -3482,7 +3482,7 @@ Func _SendToMenuApply($fAdd = True)
 	If $aItems[0][0] = 0 Then Return True
 	_VolatileRegWrite($sendToMenuRoot, "MUIVerb", "REG_SZ", _LanguageText("Send to (PortableApps.com)"))
 	_VolatileRegWrite($sendToMenuRoot, "SubCommands", "REG_SZ", "")
-	_VolatileRegWrite($sendToMenuRoot, "Position", "REG_SZ", "Bottom")
+	_VolatileRegWrite($sendToMenuRoot, "Position", "REG_SZ", "Top")
 	For $i = 1 To $aItems[0][0]
 		Local $sName = StringStripWS($aItems[$i][0], 3)
 		Local $sCommand = StringStripWS(_GetFullCommand($aItems[$i][1]), 3)
